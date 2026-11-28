@@ -11,7 +11,6 @@
       justify-content: space-between;
       align-items: flex-start;
       gap: 10px;
-      margin-top: 12px;
     }
     .cocktail-name {
       margin: 0;
@@ -152,10 +151,6 @@
         const card = document.createElement("div");
         card.className = "card";
 
-        const mediaHtml = c.image_path
-          ? `<img class="cocktail-thumb" src="${escapeHtml(c.image_path)}" alt="${escapeHtml(c.name)}" />`
-          : `<div class="cocktail-placeholder" aria-hidden="true">&#127864;</div>`;
-
         const catRowsHtml = categories.map(cat => {
           const val = Number(draftScores[c.id][String(cat.id)] || 0);
           const buttons = [1, 2, 3, 4, 5].map(n =>
@@ -170,7 +165,6 @@
         }).join("");
 
         card.innerHTML = `
-          ${mediaHtml}
           <div class="cocktail-head">
             <div>
               <h2 class="cocktail-name">${escapeHtml(c.name)}</h2>

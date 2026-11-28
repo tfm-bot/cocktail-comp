@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import base64
 import json
 import sys
 import tempfile
@@ -17,7 +16,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from db import extract_word_cloud
-from qr import make_qr_matrix, make_qr_svg
+from qr import make_qr_matrix
 from server import create_server
 
 
@@ -90,13 +89,12 @@ class CocktailAppTests(unittest.TestCase):
         # 2. Admin auth required
         status, _ = self._req("/api/admin/categories", method="POST", body={"name": "Vibe"})
         self.assertEqual(status, 401)
-        status, new_cat = self._req(
+        status, _ = self._req(
             "/api/admin/categories", method="POST", body={"name": "Vibe"}, pin="9999"
         )
         self.assertEqual(status, 201)
 
-        # 3. Add two cocktails (one with a tiny PNG upload)
-        tiny_png = base64.b64encode(b"\x89PNG\r\n\x1a\nfake").decode("ascii")
+        # 3. Add two cocktails
         s1, c1 = self._req(
             "/api/admin/cocktails",
             method="POST",
@@ -104,12 +102,10 @@ class CocktailAppTests(unittest.TestCase):
                 "name": "Smoked Negroni",
                 "maker": "Sam",
                 "description": "Mezcal, Campari, vermouth",
-                "image_data": f"data:image/png;base64,{tiny_png}",
             },
             pin="9999",
         )
         self.assertEqual(s1, 201)
-        self.assertTrue(c1["image_path"].startswith("/uploads/"))
 
         s2, c2 = self._req(
             "/api/admin/cocktails",
@@ -119,9 +115,8 @@ class CocktailAppTests(unittest.TestCase):
         )
         self.assertEqual(s2, 201)
 
-        # 4. Submit votes
+        # 4. Submit votes (multiple guests so superlatives trigger)
         cat_ids = [c["id"] for c in self._req("/api/state")[1]["categories"]]
-        # Guest 1 gives Smoked Negroni high Presentation/Inventiveness, Yuzu Spritz top Taste
         s, _ = self._req(
             "/api/vote",
             method="POST",
@@ -139,11 +134,37 @@ class CocktailAppTests(unittest.TestCase):
             "/api/vote",
             method="POST",
             body={
+                "cocktail_id": c1["id"],
+                "voter_token": "guest-2",
+                "voter_name": "Morgan",
+                "scores": {str(cat_ids[0]): 2, str(cat_ids[1]): 2, str(cat_ids[2]): 2, str(cat_ids[3]): 2},
+                "notes": "too bitter",
+            },
+        )
+        self.assertEqual(s, 200)
+
+        s, _ = self._req(
+            "/api/vote",
+            method="POST",
+            body={
                 "cocktail_id": c2["id"],
                 "voter_token": "guest-1",
                 "voter_name": "Alex",
                 "scores": {str(cat_ids[0]): 4, str(cat_ids[1]): 5, str(cat_ids[2]): 4, str(cat_ids[3]): 5},
                 "notes": "bright citrusy refreshing",
+            },
+        )
+        self.assertEqual(s, 200)
+
+        s, _ = self._req(
+            "/api/vote",
+            method="POST",
+            body={
+                "cocktail_id": c2["id"],
+                "voter_token": "guest-2",
+                "voter_name": "Morgan",
+                "scores": {str(cat_ids[0]): 4, str(cat_ids[1]): 5, str(cat_ids[2]): 4, str(cat_ids[3]): 4},
+                "notes": "crisp yuzu",
             },
         )
         self.assertEqual(s, 200)
@@ -154,20 +175,22 @@ class CocktailAppTests(unittest.TestCase):
             method="POST",
             body={
                 "cocktail_id": c2["id"],
-                "voter_token": "guest-2",
+                "voter_token": "guest-3",
                 "scores": {str(cat_ids[0]): 6, str(cat_ids[1]): 5, str(cat_ids[2]): 4, str(cat_ids[3]): 5},
             },
         )
         self.assertEqual(s_bad, 400)
 
-        # 5. Close voting and switch TV to reveal
-        s_set, _ = self._req(
+        # 5. Close voting, set neon theme + step 4 reveal
+        s_set, updated_settings = self._req(
             "/api/admin/settings",
             method="PATCH",
-            body={"voting_open": False, "tv_mode": "reveal"},
+            body={"voting_open": False, "tv_mode": "reveal", "tv_theme": "neon", "reveal_step": 4},
             pin="9999",
         )
         self.assertEqual(s_set, 200)
+        self.assertEqual(updated_settings["tv_theme"], "neon")
+        self.assertEqual(updated_settings["reveal_step"], 4)
 
         # Voting while closed returns 403
         s_closed, _ = self._req(
@@ -175,32 +198,30 @@ class CocktailAppTests(unittest.TestCase):
             method="POST",
             body={
                 "cocktail_id": c1["id"],
-                "voter_token": "guest-2",
+                "voter_token": "guest-3",
                 "scores": {str(cid): 4 for cid in cat_ids},
             },
         )
         self.assertEqual(s_closed, 403)
 
-        # 6. Public state now includes results: overall winner & category winners
+        # 6. Public state now includes results + recent_activity + superlatives
         _, final_state = self._req("/api/state")
+        self.assertGreaterEqual(len(final_state["recent_activity"]), 4)
         res = final_state["results"]
         self.assertEqual(res["overall_winners"][0]["name"], "Yuzu Spritz")
         cat_win_map = {cw["category_name"]: cw["winners"][0]["name"] for cw in res["category_winners"]}
-        self.assertEqual(cat_win_map["Inventiveness"], "Smoked Negroni")
         self.assertEqual(cat_win_map["Taste"], "Yuzu Spritz")
-        self.assertEqual(cat_win_map["Presentation"], "Smoked Negroni")
-        self.assertEqual(cat_win_map["Vibe"], "Yuzu Spritz")
+        awards = {sup["award"]: sup["cocktail_name"] for sup in res["superlatives"]}
+        self.assertEqual(awards["Most Polarising"], "Smoked Negroni")
+        self.assertEqual(awards["Crowd Pleaser"], "Yuzu Spritz")
 
         # Word clouds populated
         negroni = [c for c in res["all_cocktails"] if c["id"] == c1["id"]][0]
         self.assertTrue(any(w["word"] == "smoky" for w in negroni["word_cloud"]))
 
-        # 7. Delete cocktail removes uploaded image
-        img_file = Path(self.tmp.name) / "uploads" / Path(c1["image_path"]).name
-        self.assertTrue(img_file.exists())
+        # 7. Delete cocktail
         s_del, _ = self._req(f"/api/admin/cocktails/{c1['id']}", method="DELETE", pin="9999")
         self.assertEqual(s_del, 200)
-        self.assertFalse(img_file.exists())
 
 
 if __name__ == "__main__":

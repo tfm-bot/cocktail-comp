@@ -26,13 +26,19 @@
     .cat-item:last-child, .cocktail-admin-item:last-child {
       border-bottom: none;
     }
-    .mini-thumb {
-      width: 52px;
-      height: 52px;
-      border-radius: 10px;
-      object-fit: cover;
+    select {
       background: var(--surface-2);
-      flex-shrink: 0;
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 11px;
+      padding: 10px 12px;
+      font-size: 0.95rem;
+      font-family: inherit;
+    }
+    .step-btn.active {
+      background: var(--accent);
+      color: #16100a;
+      border-color: var(--accent-bright);
     }
   </style>
 </head>
@@ -66,6 +72,16 @@
           </div>
         </div>
         <div class="field">
+          <label for="set-theme">TV Theme</label>
+          <div class="row">
+            <select id="set-theme" style="flex:1;">
+              <option value="speakeasy">Velvet Speakeasy (Gold &amp; Espresso)</option>
+              <option value="neon">Neon Cocktail Bar (Cyan &amp; Magenta)</option>
+              <option value="tiki">Tiki Lounge (Teal &amp; Coral)</option>
+            </select>
+          </div>
+        </div>
+        <div class="field">
           <label for="set-tunnel">Public URL override for QR code (optional — leave blank to auto-detect)</label>
           <div class="row">
             <input id="set-tunnel" type="text" placeholder="https://your-name.trycloudflare.com" style="flex:1;" />
@@ -76,6 +92,16 @@
           <button id="toggle-voting-btn" class="btn btn-primary" type="button">Toggle Voting</button>
           <button id="toggle-tv-btn" class="btn btn-secondary" type="button">Switch TV Mode</button>
           <button id="reset-votes-btn" class="btn btn-danger btn-sm" type="button" style="margin-left:auto;">Reset All Votes</button>
+        </div>
+
+        <div id="reveal-steps-box" class="hidden" style="margin-top:14px; padding-top:14px; border-top:1px solid var(--border);">
+          <label>Drumroll Reveal Stage</label>
+          <div class="row">
+            <button class="btn btn-secondary btn-sm step-btn" data-step="1" type="button">1. Categories &amp; Awards</button>
+            <button class="btn btn-secondary btn-sm step-btn" data-step="2" type="button">2. + 3rd Place</button>
+            <button class="btn btn-secondary btn-sm step-btn" data-step="3" type="button">3. + 2nd Place</button>
+            <button class="btn btn-secondary btn-sm step-btn" data-step="4" type="button">4. Champion + Word Clouds</button>
+          </div>
         </div>
       </div>
 
@@ -89,7 +115,7 @@
       </div>
 
       <div class="card">
-        <h2 style="margin:0 0 12px;">Add Cocktail</h2>
+        <h2 style="margin:0 0 12px;">Add Cocktail (5–10 recommended)</h2>
         <div class="field">
           <label for="c-name">Cocktail Name</label>
           <input id="c-name" type="text" placeholder="e.g. Smoked Maple Negroni" />
@@ -101,10 +127,6 @@
         <div class="field">
           <label for="c-desc">Ingredients / Short Description</label>
           <input id="c-desc" type="text" placeholder="e.g. Mezcal, Campari, sweet vermouth, torched rosemary" />
-        </div>
-        <div class="field">
-          <label for="c-photo">Photo (optional)</label>
-          <input id="c-photo" type="file" accept="image/*" />
         </div>
         <button id="add-cocktail-btn" class="btn btn-primary" type="button" style="width:100%;">Add Cocktail</button>
       </div>
@@ -154,34 +176,26 @@
       return data;
     }
 
-    async function resizeImageToDataUrl(file) {
-      if (!file) return "";
-      const bitmap = await createImageBitmap(file);
-      const maxW = 1200;
-      const scale = Math.min(1, maxW / bitmap.width);
-      const w = Math.round(bitmap.width * scale);
-      const h = Math.round(bitmap.height * scale);
-      const canvas = document.createElement("canvas");
-      canvas.width = w;
-      canvas.height = h;
-      const ctx = canvas.getContext("2d");
-      ctx.drawImage(bitmap, 0, 0, w, h);
-      return canvas.toDataURL("image/jpeg", 0.85);
-    }
-
     function render() {
       if (!state) return;
       const { settings, categories, cocktails, results } = state;
       document.getElementById("set-title").value = settings.title;
+      document.getElementById("set-theme").value = settings.tv_theme || "speakeasy";
       document.getElementById("set-tunnel").value = settings.tunnel_url || "";
 
       const voteBtn = document.getElementById("toggle-voting-btn");
       voteBtn.textContent = settings.voting_open ? "Close Voting" : "Reopen Voting";
 
-      const tvBtn = document.getElementById("toggle-tv-btn");
-      tvBtn.textContent = settings.tv_mode === "reveal"
-        ? "TV: Results Reveal (Switch to Tasting)"
-        : "TV: Tasting Menu (Reveal Results)";
+      const isReveal = settings.tv_mode === "reveal";
+      document.getElementById("toggle-tv-btn").textContent = isReveal
+        ? "TV: Results Reveal (Back to Tasting)"
+        : "TV: Tasting Spotlight (Start Reveal)";
+
+      const stepsBox = document.getElementById("reveal-steps-box");
+      stepsBox.classList.toggle("hidden", !isReveal);
+      stepsBox.querySelectorAll(".step-btn").forEach(btn => {
+        btn.classList.toggle("active", Number(btn.dataset.step) === settings.reveal_step);
+      });
 
       const catList = document.getElementById("cat-list");
       catList.innerHTML = categories.map(cat => `
@@ -219,7 +233,6 @@
       const cList = document.getElementById("cocktail-admin-list");
       cList.innerHTML = cocktails.length ? cocktails.map(c => `
         <div class="cocktail-admin-item">
-          ${c.image_path ? `<img class="mini-thumb" src="${escapeHtml(c.image_path)}" alt="" />` : `<div class="mini-thumb" style="display:flex;align-items:center;justify-content:center;">&#127864;</div>`}
           <div style="flex:1; min-width:0;">
             <div style="font-weight:800;">${escapeHtml(c.name)}</div>
             <div style="font-size:0.84rem; color:var(--muted);">By ${escapeHtml(c.maker)} &middot; ${c.vote_count} votes</div>
@@ -286,6 +299,14 @@
       } catch (e) { showToast(e.message); }
     });
 
+    document.getElementById("set-theme").addEventListener("change", async (e) => {
+      try {
+        await api("/api/admin/settings", { method: "PATCH", body: { tv_theme: e.target.value } });
+        showToast("TV theme updated");
+        await refresh();
+      } catch (err) { showToast(err.message); }
+    });
+
     document.getElementById("save-tunnel-btn").addEventListener("click", async () => {
       try {
         await api("/api/admin/settings", { method: "PATCH", body: { tunnel_url: document.getElementById("set-tunnel").value } });
@@ -303,10 +324,20 @@
 
     document.getElementById("toggle-tv-btn").addEventListener("click", async () => {
       const next = state.settings.tv_mode === "reveal" ? "tasting" : "reveal";
+      const patch = next === "reveal" ? { tv_mode: "reveal", reveal_step: 1 } : { tv_mode: "tasting" };
       try {
-        await api("/api/admin/settings", { method: "PATCH", body: { tv_mode: next } });
+        await api("/api/admin/settings", { method: "PATCH", body: patch });
         await refresh();
       } catch (e) { showToast(e.message); }
+    });
+
+    document.querySelectorAll(".step-btn").forEach(btn => {
+      btn.addEventListener("click", async () => {
+        try {
+          await api("/api/admin/settings", { method: "PATCH", body: { reveal_step: Number(btn.dataset.step) } });
+          await refresh();
+        } catch (e) { showToast(e.message); }
+      });
     });
 
     document.getElementById("reset-votes-btn").addEventListener("click", async () => {
@@ -332,17 +363,14 @@
       const name = document.getElementById("c-name").value;
       const maker = document.getElementById("c-maker").value;
       const description = document.getElementById("c-desc").value;
-      const file = document.getElementById("c-photo").files[0];
       try {
-        const image_data = file ? await resizeImageToDataUrl(file) : "";
         await api("/api/admin/cocktails", {
           method: "POST",
-          body: { name, maker, description, image_data },
+          body: { name, maker, description },
         });
         document.getElementById("c-name").value = "";
         document.getElementById("c-maker").value = "";
         document.getElementById("c-desc").value = "";
-        document.getElementById("c-photo").value = "";
         showToast("Cocktail added");
         await refresh();
       } catch (e) { showToast(e.message); }

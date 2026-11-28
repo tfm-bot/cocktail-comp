@@ -3,7 +3,6 @@
 
 from __future__ import annotations
 
-import base64
 import hmac
 import json
 import mimetypes
@@ -12,7 +11,6 @@ import queue
 import re
 import threading
 import urllib.parse
-import uuid
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -23,10 +21,6 @@ from qr import make_qr_svg
 
 BASE_DIR = Path(__file__).resolve().parent
 STATIC_DIR = BASE_DIR / "static"
-
-_DATA_URL_RE = re.compile(r"^data:image/(jpeg|jpg|png|webp|gif);base64,([A-Za-z0-9+/=\s]+)$", re.IGNORECASE)
-_EXT_MAP = {"jpeg": "jpg", "jpg": "jpg", "png": "png", "webp": "webp", "gif": "gif"}
-_MAX_IMAGE_BYTES = 5 * 1024 * 1024  # 5 MB
 
 
 class SSEHub:
@@ -61,36 +55,13 @@ class SSEHub:
 
 
 class AppContext:
-    def __init__(self, db_path: Path, uploads_dir: Path, admin_pin: str) -> None:
+    def __init__(self, db_path: Path, admin_pin: str) -> None:
         self.db = Database(db_path)
-        self.uploads_dir = uploads_dir
-        self.uploads_dir.mkdir(parents=True, exist_ok=True)
         self.admin_pin = admin_pin
         self.hub = SSEHub()
 
     def verify_pin(self, candidate: str) -> bool:
         return hmac.compare_digest(candidate.encode("utf-8"), self.admin_pin.encode("utf-8"))
-
-    def save_image_data(self, image_data: str) -> str:
-        match = _DATA_URL_RE.match(image_data.strip())
-        if not match:
-            raise ValueError("Unsupported image format. Please upload a JPEG, PNG, WebP, or GIF.")
-        ext = _EXT_MAP[match.group(1).lower()]
-        raw = base64.b64decode(match.group(2), validate=True)
-        if len(raw) > _MAX_IMAGE_BYTES:
-            raise ValueError("Image exceeds 5 MB limit.")
-        filename = f"cocktail_{uuid.uuid4().hex[:12]}.{ext}"
-        target = self.uploads_dir / filename
-        target.write_bytes(raw)
-        return f"/uploads/{filename}"
-
-    def remove_upload(self, image_path: Optional[str]) -> None:
-        if not image_path or not image_path.startswith("/uploads/"):
-            return
-        name = Path(image_path).name
-        target = self.uploads_dir / name
-        if target.is_file():
-            target.unlink()
 
     def notify_state(self) -> None:
         self.hub.broadcast("state", self.db.get_public_state(include_results=False))
@@ -101,7 +72,6 @@ def _make_handler(ctx: AppContext):
         protocol_version = "HTTP/1.1"
 
         def log_message(self, format: str, *args: Any) -> None:
-            # Keep stdout clean unless DEBUG_HTTP=1
             if os.environ.get("DEBUG_HTTP") == "1":
                 super().log_message(format, *args)
 
@@ -146,7 +116,7 @@ def _make_handler(ctx: AppContext):
             length = int(self.headers.get("Content-Length", "0"))
             if length <= 0:
                 return {}
-            if length > 8 * 1024 * 1024:
+            if length > 1024 * 1024:
                 raise ValueError("Request payload too large.")
             raw = self.rfile.read(length)
             data = json.loads(raw.decode("utf-8"))
@@ -180,15 +150,6 @@ def _make_handler(ctx: AppContext):
                 rel = path[len("/static/"):]
                 target = (STATIC_DIR / rel).resolve()
                 if STATIC_DIR.resolve() not in target.parents:
-                    self._send_json(HTTPStatus.FORBIDDEN, {"error": "Forbidden"})
-                    return
-                self._send_file(target)
-                return
-
-            if path.startswith("/uploads/"):
-                rel = Path(path[len("/uploads/"):]).name
-                target = (ctx.uploads_dir / rel).resolve()
-                if target.parent != ctx.uploads_dir.resolve():
                     self._send_json(HTTPStatus.FORBIDDEN, {"error": "Forbidden"})
                     return
                 self._send_file(target)
@@ -283,14 +244,10 @@ def _make_handler(ctx: AppContext):
                 if not self._require_admin():
                     return
                 try:
-                    image_path = ""
-                    if body.get("image_data"):
-                        image_path = ctx.save_image_data(str(body["image_data"]))
                     created = ctx.db.add_cocktail(
                         name=str(body.get("name", "")),
                         maker=str(body.get("maker", "")),
                         description=str(body.get("description", "")),
-                        image_path=image_path,
                     )
                     ctx.notify_state()
                     self._send_json(HTTPStatus.CREATED, created)
@@ -339,18 +296,7 @@ def _make_handler(ctx: AppContext):
             if m_cocktail:
                 cid = int(m_cocktail.group(1))
                 try:
-                    existing = [c for c in ctx.db.list_cocktails() if c["id"] == cid]
-                    if not existing:
-                        raise KeyError(f"Cocktail {cid} not found.")
-                    old_image = existing[0]["image_path"]
-                    patch = dict(body)
-                    if body.get("remove_image"):
-                        patch["image_path"] = ""
-                        ctx.remove_upload(old_image)
-                    elif body.get("image_data"):
-                        patch["image_path"] = ctx.save_image_data(str(body["image_data"]))
-                        ctx.remove_upload(old_image)
-                    updated = ctx.db.update_cocktail(cid, patch)
+                    updated = ctx.db.update_cocktail(cid, body)
                     ctx.notify_state()
                     self._send_json(HTTPStatus.OK, updated)
                 except KeyError as exc:
@@ -383,8 +329,7 @@ def _make_handler(ctx: AppContext):
             if m_cocktail:
                 cid = int(m_cocktail.group(1))
                 try:
-                    old_image = ctx.db.delete_cocktail(cid)
-                    ctx.remove_upload(old_image)
+                    ctx.db.delete_cocktail(cid)
                     ctx.notify_state()
                     self._send_json(HTTPStatus.OK, {"ok": True})
                 except KeyError as exc:
@@ -422,7 +367,6 @@ def create_server(
     pin = admin_pin if admin_pin is not None else os.environ.get("ADMIN_PIN", "1234")
     ctx = AppContext(
         db_path=root_data / "cocktails.db",
-        uploads_dir=root_data / "uploads",
         admin_pin=pin,
     )
     server = ReusableThreadingHTTPServer((host, port), _make_handler(ctx))

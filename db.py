@@ -1,7 +1,8 @@
-"""SQLite persistence, scoring, winner calculation, and word-cloud aggregation."""
+"""SQLite persistence, scoring, winner calculation, superlatives, and word-cloud aggregation."""
 
 from __future__ import annotations
 
+import math
 import re
 import sqlite3
 from collections import Counter
@@ -11,6 +12,7 @@ from pathlib import Path
 from typing import Any, Dict, Iterator, List, Optional
 
 DEFAULT_CATEGORIES = ["Inventiveness", "Taste", "Presentation"]
+VALID_THEMES = {"speakeasy", "neon", "tiki"}
 
 STOPWORDS = {
     "a", "an", "and", "are", "as", "at", "be", "bit", "but", "by", "cocktail",
@@ -108,6 +110,8 @@ class Database:
                 "title": "Home Cocktail Competition",
                 "voting_open": "1",
                 "tv_mode": "tasting",
+                "tv_theme": "speakeasy",
+                "reveal_step": "4",
                 "tunnel_url": "",
                 "seeded_categories": "0",
             }
@@ -137,15 +141,24 @@ class Database:
         with self.connect() as conn:
             rows = conn.execute("SELECT key, value FROM settings").fetchall()
         raw = {r["key"]: r["value"] for r in rows}
+        theme = raw.get("tv_theme", "speakeasy")
+        if theme not in VALID_THEMES:
+            theme = "speakeasy"
+        try:
+            reveal_step = max(1, min(4, int(raw.get("reveal_step", "4"))))
+        except ValueError:
+            reveal_step = 4
         return {
             "title": raw.get("title", "Home Cocktail Competition"),
             "voting_open": raw.get("voting_open", "1") == "1",
             "tv_mode": raw.get("tv_mode", "tasting"),
+            "tv_theme": theme,
+            "reveal_step": reveal_step,
             "tunnel_url": raw.get("tunnel_url", ""),
         }
 
     def update_settings(self, patch: Dict[str, Any]) -> Dict[str, Any]:
-        allowed = {"title", "voting_open", "tv_mode", "tunnel_url"}
+        allowed = {"title", "voting_open", "tv_mode", "tv_theme", "reveal_step", "tunnel_url"}
         with self.connect() as conn:
             for key, val in patch.items():
                 if key not in allowed:
@@ -154,6 +167,10 @@ class Database:
                     sval = "1" if bool(val) else "0"
                 elif key == "tv_mode":
                     sval = "reveal" if val == "reveal" else "tasting"
+                elif key == "tv_theme":
+                    sval = val if val in VALID_THEMES else "speakeasy"
+                elif key == "reveal_step":
+                    sval = str(max(1, min(4, int(val))))
                 else:
                     sval = str(val).strip()
                 conn.execute(
@@ -224,7 +241,7 @@ class Database:
         with self.connect() as conn:
             rows = conn.execute(
                 """
-                SELECT c.id, c.name, c.maker, c.description, c.image_path, c.created_at,
+                SELECT c.id, c.name, c.maker, c.description, c.created_at,
                        COUNT(v.id) AS vote_count
                 FROM cocktails c
                 LEFT JOIN votes v ON v.cocktail_id = c.id
@@ -232,11 +249,22 @@ class Database:
                 ORDER BY c.id ASC
                 """
             ).fetchall()
-        return [dict(r) for r in rows]
+            note_rows = conn.execute(
+                "SELECT cocktail_id, notes FROM votes WHERE TRIM(notes) != '' ORDER BY updated_at DESC, id DESC"
+            ).fetchall()
 
-    def add_cocktail(
-        self, name: str, maker: str, description: str = "", image_path: str = ""
-    ) -> Dict[str, Any]:
+        notes_map: Dict[int, List[str]] = {}
+        for nr in note_rows:
+            notes_map.setdefault(nr["cocktail_id"], []).append(nr["notes"])
+
+        out: List[Dict[str, Any]] = []
+        for r in rows:
+            item = dict(r)
+            item["recent_notes"] = notes_map.get(item["id"], [])[:5]
+            out.append(item)
+        return out
+
+    def add_cocktail(self, name: str, maker: str, description: str = "") -> Dict[str, Any]:
         clean_name = name.strip()
         clean_maker = maker.strip()
         if not clean_name or not clean_maker:
@@ -244,15 +272,16 @@ class Database:
         with self.connect() as conn:
             cur = conn.execute(
                 "INSERT INTO cocktails (name, maker, description, image_path, created_at) "
-                "VALUES (?, ?, ?, ?, ?)",
-                (clean_name, clean_maker, description.strip(), image_path, _now_iso()),
+                "VALUES (?, ?, ?, '', ?)",
+                (clean_name, clean_maker, description.strip(), _now_iso()),
             )
             row = conn.execute(
-                "SELECT id, name, maker, description, image_path, created_at FROM cocktails WHERE id = ?",
+                "SELECT id, name, maker, description, created_at FROM cocktails WHERE id = ?",
                 (cur.lastrowid,),
             ).fetchone()
         res = dict(row)
         res["vote_count"] = 0
+        res["recent_notes"] = []
         return res
 
     def update_cocktail(self, cocktail_id: int, patch: Dict[str, Any]) -> Dict[str, Any]:
@@ -267,27 +296,21 @@ class Database:
             if not name or not maker:
                 raise ValueError("Cocktail name and maker are required.")
             description = str(patch.get("description", row["description"])).strip()
-            image_path = str(patch.get("image_path", row["image_path"]))
             conn.execute(
-                "UPDATE cocktails SET name = ?, maker = ?, description = ?, image_path = ? WHERE id = ?",
-                (name, maker, description, image_path, cocktail_id),
+                "UPDATE cocktails SET name = ?, maker = ?, description = ? WHERE id = ?",
+                (name, maker, description, cocktail_id),
             )
             updated = conn.execute(
-                "SELECT id, name, maker, description, image_path, created_at FROM cocktails WHERE id = ?",
+                "SELECT id, name, maker, description, created_at FROM cocktails WHERE id = ?",
                 (cocktail_id,),
             ).fetchone()
         return dict(updated)
 
-    def delete_cocktail(self, cocktail_id: int) -> Optional[str]:
+    def delete_cocktail(self, cocktail_id: int) -> None:
         with self.connect() as conn:
-            row = conn.execute(
-                "SELECT image_path FROM cocktails WHERE id = ?", (cocktail_id,)
-            ).fetchone()
-            if not row:
+            cur = conn.execute("DELETE FROM cocktails WHERE id = ?", (cocktail_id,))
+            if cur.rowcount == 0:
                 raise KeyError(f"Cocktail {cocktail_id} not found.")
-            image_path = row["image_path"]
-            conn.execute("DELETE FROM cocktails WHERE id = ?", (cocktail_id,))
-        return image_path or None
 
     # ── Votes ────────────────────────────────────────────────────────────────
 
@@ -378,6 +401,29 @@ class Database:
                 }
         return out
 
+    def get_recent_activity(self, limit: int = 12) -> List[Dict[str, Any]]:
+        with self.connect() as conn:
+            rows = conn.execute(
+                """
+                SELECT v.id, v.voter_name, v.notes, v.updated_at, c.name AS cocktail_name
+                FROM votes v
+                JOIN cocktails c ON c.id = v.cocktail_id
+                ORDER BY v.updated_at DESC, v.id DESC
+                LIMIT ?
+                """,
+                (limit,),
+            ).fetchall()
+        return [
+            {
+                "id": r["id"],
+                "voter_name": r["voter_name"] or "A guest",
+                "cocktail_name": r["cocktail_name"],
+                "notes": r["notes"],
+                "updated_at": r["updated_at"],
+            }
+            for r in rows
+        ]
+
     def reset_votes(self) -> None:
         with self.connect() as conn:
             conn.execute("DELETE FROM vote_scores")
@@ -398,6 +444,14 @@ class Database:
                 GROUP BY v.cocktail_id, vs.category_id
                 """
             ).fetchall()
+            per_vote_rows = conn.execute(
+                """
+                SELECT v.cocktail_id, v.id AS vote_id, AVG(vs.score) AS vote_avg
+                FROM votes v
+                JOIN vote_scores vs ON vs.vote_id = v.id
+                GROUP BY v.id
+                """
+            ).fetchall()
             note_rows = conn.execute(
                 "SELECT cocktail_id, notes FROM votes WHERE TRIM(notes) != '' ORDER BY id ASC"
             ).fetchall()
@@ -413,8 +467,12 @@ class Database:
             if cid in cat_avg_map and cat_id in cat_avg_map[cid]:
                 avg_val = round(float(r["avg_score"]), 2)
                 cat_avg_map[cid][cat_id] = avg_val
-                # Weight by count of scores in that category for true overall mean
                 all_scores_by_cocktail[cid].extend([float(r["avg_score"])] * int(r["n"]))
+
+        vote_avgs_by_cocktail: Dict[int, List[float]] = {c["id"]: [] for c in cocktails}
+        for pvr in per_vote_rows:
+            if pvr["cocktail_id"] in vote_avgs_by_cocktail:
+                vote_avgs_by_cocktail[pvr["cocktail_id"]].append(float(pvr["vote_avg"]))
 
         notes_by_cocktail: Dict[int, List[str]] = {c["id"]: [] for c in cocktails}
         for nr in note_rows:
@@ -426,6 +484,15 @@ class Database:
             cid = c["id"]
             raw_scores = all_scores_by_cocktail[cid]
             overall = round(sum(raw_scores) / len(raw_scores), 2) if raw_scores else None
+            v_avgs = vote_avgs_by_cocktail[cid]
+            spread = 0.0
+            min_vote = None
+            if len(v_avgs) >= 2:
+                mean_v = sum(v_avgs) / len(v_avgs)
+                spread = math.sqrt(sum((x - mean_v) ** 2 for x in v_avgs) / len(v_avgs))
+                min_vote = min(v_avgs)
+            elif len(v_avgs) == 1:
+                min_vote = v_avgs[0]
             leaderboard.append(
                 {
                     **c,
@@ -433,6 +500,8 @@ class Database:
                     "category_averages": cat_avg_map[cid],
                     "word_cloud": extract_word_cloud(notes_by_cocktail[cid]),
                     "notes": notes_by_cocktail[cid],
+                    "_spread": round(spread, 3),
+                    "_min_vote": round(min_vote, 2) if min_vote is not None else None,
                 }
             )
 
@@ -455,7 +524,7 @@ class Database:
                 continue
             top_score = max(item["category_averages"][cat_key] for item in contenders)
             winners = [
-                {"id": item["id"], "name": item["name"], "maker": item["maker"], "image_path": item["image_path"]}
+                {"id": item["id"], "name": item["name"], "maker": item["maker"]}
                 for item in contenders
                 if item["category_averages"][cat_key] == top_score
             ]
@@ -473,11 +542,32 @@ class Database:
             top_overall = ranked[0]["overall_average"]
             overall_winners = [item for item in ranked if item["overall_average"] == top_overall]
 
+        # Cheeky superlatives
+        superlatives: List[Dict[str, Any]] = []
+        multi_vote = [item for item in leaderboard if item["vote_count"] >= 2]
+        if multi_vote:
+            polar = max(multi_vote, key=lambda x: (x["_spread"], x["vote_count"]))
+            if polar["_spread"] > 0:
+                superlatives.append({
+                    "award": "Most Polarising",
+                    "cocktail_name": polar["name"],
+                    "maker": polar["maker"],
+                    "detail": f"Score spread ±{polar['_spread']:.2f}",
+                })
+            pleaser = max(multi_vote, key=lambda x: (x["_min_vote"] or 0.0, x["overall_average"] or 0.0))
+            superlatives.append({
+                "award": "Crowd Pleaser",
+                "cocktail_name": pleaser["name"],
+                "maker": pleaser["maker"],
+                "detail": f"Lowest rating: {pleaser['_min_vote']:.2f} / 5",
+            })
+
         return {
             "leaderboard": ranked,
             "all_cocktails": leaderboard,
             "overall_winners": overall_winners,
             "category_winners": category_winners,
+            "superlatives": superlatives,
         }
 
     def get_public_state(self, include_results: bool = False) -> Dict[str, Any]:
@@ -490,6 +580,7 @@ class Database:
             "categories": categories,
             "cocktails": cocktails,
             "total_votes": total_votes,
+            "recent_activity": self.get_recent_activity(),
         }
         if include_results or settings["tv_mode"] == "reveal":
             state["results"] = self.compute_results()
