@@ -57,7 +57,7 @@
     <div class="header">
       <div>
         <h1 class="title" id="comp-title">Home Cocktail Competition</h1>
-        <p class="subtitle">Rate each drink 1–5 and drop a tasting note</p>
+        <p class="subtitle">Rate each drink 1–5 and drop a comment</p>
       </div>
       <span class="pill open" id="status-pill">Voting Open</span>
     </div>
@@ -175,7 +175,7 @@
           ${c.description ? `<p class="cocktail-desc">${escapeHtml(c.description)}</p>` : `<div style="height:8px"></div>`}
           <div>${catRowsHtml}</div>
           <div style="margin-top: 12px;">
-            <label for="notes-${c.id}">Tasting notes (for the word cloud)</label>
+            <label for="notes-${c.id}">Comments (for the word cloud)</label>
             <input id="notes-${c.id}" type="text" maxlength="120" placeholder="e.g. smoky, citrusy, dangerous..." value="${escapeHtml(draftNotes[c.id])}" ${settings.voting_open ? "" : "disabled"} />
           </div>
           <div style="margin-top: 12px;">

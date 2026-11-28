@@ -404,7 +404,7 @@
   <div class="ticker-bar">
     <div class="ticker-label">Live Bar</div>
     <div class="ticker-track" id="ticker-track">
-      <span>Scan the QR code to rate each cocktail 1–5 and leave a tasting note!</span>
+      <span>Scan the QR code to rate each cocktail 1–5 and leave a comment!</span>
     </div>
   </div>
 
@@ -483,7 +483,7 @@
     function renderTicker(activity) {
       const track = document.getElementById("ticker-track");
       if (!activity || !activity.length) {
-        track.innerHTML = `<span>Scan the QR code to rate each cocktail 1–5 and drop a tasting note!</span><span>Waiting for the first vote...</span>`;
+        track.innerHTML = `<span>Scan the QR code to rate each cocktail 1–5 and drop a comment!</span><span>Waiting for the first vote...</span>`;
         return;
       }
       const items = activity.map(a => {
@@ -515,10 +515,10 @@
               ${hero.description ? `<p class="hero-desc">${escapeHtml(hero.description)}</p>` : ""}
             </div>
             <div class="hero-quotes">
-              <div style="font-size:0.75rem; text-transform:uppercase; letter-spacing:0.08em; color:var(--muted); font-weight:700;">Live Tasting Notes</div>
+              <div style="font-size:0.75rem; text-transform:uppercase; letter-spacing:0.08em; color:var(--muted); font-weight:700;">Live Comments</div>
               ${quotes.length
                 ? quotes.map(q => `<div class="quote-chip">"${escapeHtml(q)}"</div>`).join("")
-                : `<div style="color:var(--muted); font-size:0.92rem;">Be the first to leave a tasting note!</div>`}
+                : `<div style="color:var(--muted); font-size:0.92rem;">Be the first to leave a comment!</div>`}
             </div>
           </div>
           <div class="hero-progress" id="hero-progress"></div>
@@ -542,7 +542,7 @@
 
     function renderWordCloud(words) {
       if (!words || !words.length) {
-        return `<span style="color:var(--muted); font-size:0.85rem;">No tasting notes yet</span>`;
+        return `<span style="color:var(--muted); font-size:0.85rem;">No comments yet</span>`;
       }
       const maxC = Math.max(...words.map(w => w.count), 1);
       return words.slice(0, 14).map((w, idx) => {
