@@ -110,9 +110,32 @@ class CocktailAppTests(unittest.TestCase):
         s2, c2 = self._req(
             "/api/cocktails",
             method="POST",
-            body={"name": "Yuzu Spritz", "maker": "Jo", "description": "Yuzu, gin, prosecco"},
+            body={
+                "name": "Yuzu Spritz",
+                "maker": "Jo",
+                "description": "Yuzu, soda, rosemary",
+                "has_alcohol": False,
+            },
         )
         self.assertEqual(s2, 201)
+        self.assertTrue(c1["has_alcohol"])
+        self.assertFalse(c2["has_alcohol"])
+
+        # Toggle has_alcohol via PATCH and restore
+        s_patch, c2_patched = self._req(
+            f"/api/admin/cocktails/{c2['id']}",
+            method="PATCH",
+            body={"has_alcohol": True},
+            pin="9999",
+        )
+        self.assertEqual(s_patch, 200)
+        self.assertTrue(c2_patched["has_alcohol"])
+        self._req(
+            f"/api/admin/cocktails/{c2['id']}",
+            method="PATCH",
+            body={"has_alcohol": False},
+            pin="9999",
+        )
 
         # 4. Submit votes (multiple guests so superlatives trigger)
         cat_ids = [c["id"] for c in self._req("/api/state")[1]["categories"]]

@@ -241,6 +241,7 @@ def _make_handler(ctx: AppContext):
                         name=str(body.get("name", "")),
                         maker=str(body.get("maker", "")),
                         description=str(body.get("description", "")),
+                        has_alcohol=body.get("has_alcohol", True),
                     )
                     ctx.notify_state()
                     self._send_json(HTTPStatus.CREATED, created)
@@ -264,6 +265,7 @@ def _make_handler(ctx: AppContext):
                         name=str(body.get("name", "")),
                         maker=str(body.get("maker", "")),
                         description=str(body.get("description", "")),
+                        has_alcohol=body.get("has_alcohol", True),
                     )
                     ctx.notify_state()
                     self._send_json(HTTPStatus.CREATED, created)

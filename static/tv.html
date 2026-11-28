@@ -510,7 +510,7 @@
           </div>
           <div class="hero-body">
             <div>
-              <h2 class="hero-name">${escapeHtml(hero.name)}</h2>
+              <h2 class="hero-name">${escapeHtml(hero.name)} ${hero.has_alcohol === false ? `<span class="mocktail-badge" style="font-size:0.9rem; padding:4px 12px;">Mocktail</span>` : ""}</h2>
               <div class="hero-maker">Made by ${escapeHtml(hero.maker)}</div>
               ${hero.description ? `<p class="hero-desc">${escapeHtml(hero.description)}</p>` : ""}
             </div>
@@ -529,7 +529,7 @@
         <section class="lineup-grid">
           ${cocktails.map((c, idx) => `
             <div class="lineup-card ${idx === spotlightIdx ? "active" : ""}">
-              <div class="lineup-num">#${String(idx + 1).padStart(2, "0")}</div>
+              <div class="lineup-num">#${String(idx + 1).padStart(2, "0")} ${c.has_alcohol === false ? `<span class="mocktail-badge">Mocktail</span>` : ""}</div>
               <div class="lineup-name">${escapeHtml(c.name)}</div>
               <div class="lineup-maker">by ${escapeHtml(c.maker)}</div>
               <div class="lineup-votes">${c.vote_count} ${c.vote_count === 1 ? "vote" : "votes"}</div>
@@ -593,7 +593,7 @@
                 <div class="podium-card ${idx === 0 ? "first" : ""}">
                   <div class="podium-rank">${medals[idx]}</div>
                   <div>
-                    <div style="font-size:1.3rem; font-weight:900;">${escapeHtml(item.name)}</div>
+                    <div style="font-size:1.3rem; font-weight:900;">${escapeHtml(item.name)} ${item.has_alcohol === false ? `<span class="mocktail-badge">Mocktail</span>` : ""}</div>
                     <div style="color:var(--accent-bright); font-weight:700;">Made by ${escapeHtml(item.maker)}</div>
                     <div style="color:var(--muted); font-size:0.82rem; margin-top:2px;">${item.vote_count} ${item.vote_count === 1 ? "vote" : "votes"}</div>
                   </div>
@@ -611,7 +611,7 @@
               ${(res.all_cocktails || []).map(c => `
                 <div class="wc-card">
                   <div style="display:flex; justify-content:space-between; align-items:baseline; gap:8px;">
-                    <strong>${escapeHtml(c.name)}</strong>
+                    <strong>${escapeHtml(c.name)} ${c.has_alcohol === false ? `<span class="mocktail-badge">Mocktail</span>` : ""}</strong>
                     <span style="color:var(--muted); font-size:0.8rem;">${escapeHtml(c.maker)}${c.overall_average !== null ? ` &middot; ${c.overall_average.toFixed(2)}&#9733;` : ""}</span>
                   </div>
                   <div class="wc-words">${renderWordCloud(c.word_cloud)}</div>

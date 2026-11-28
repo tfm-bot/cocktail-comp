@@ -84,6 +84,7 @@ class Database:
                     name TEXT NOT NULL,
                     maker TEXT NOT NULL,
                     description TEXT NOT NULL DEFAULT '',
+                    has_alcohol INTEGER NOT NULL DEFAULT 1,
                     image_path TEXT NOT NULL DEFAULT '',
                     created_at TEXT NOT NULL
                 );
@@ -106,6 +107,14 @@ class Database:
                 );
                 """
             )
+            cols = {
+                r["name"] for r in conn.execute("PRAGMA table_info(cocktails)").fetchall()
+            }
+            if "has_alcohol" not in cols:
+                conn.execute(
+                    "ALTER TABLE cocktails ADD COLUMN has_alcohol INTEGER NOT NULL DEFAULT 1"
+                )
+
             defaults = {
                 "title": "Home Cocktail Competition",
                 "voting_open": "1",
@@ -239,11 +248,25 @@ class Database:
 
     # ── Cocktails ────────────────────────────────────────────────────────────
 
+    @staticmethod
+    def _parse_bool(val: Any, default: bool = True) -> bool:
+        if isinstance(val, bool):
+            return val
+        if isinstance(val, (int, float)):
+            return bool(val)
+        if isinstance(val, str):
+            s = val.strip().lower()
+            if s in {"0", "false", "no", "off", ""}:
+                return False
+            if s in {"1", "true", "yes", "on"}:
+                return True
+        return default
+
     def list_cocktails(self) -> List[Dict[str, Any]]:
         with self.connect() as conn:
             rows = conn.execute(
                 """
-                SELECT c.id, c.name, c.maker, c.description, c.created_at,
+                SELECT c.id, c.name, c.maker, c.description, c.has_alcohol, c.created_at,
                        COUNT(v.id) AS vote_count
                 FROM cocktails c
                 LEFT JOIN votes v ON v.cocktail_id = c.id
@@ -262,26 +285,35 @@ class Database:
         out: List[Dict[str, Any]] = []
         for r in rows:
             item = dict(r)
+            item["has_alcohol"] = bool(item.get("has_alcohol", 1))
             item["recent_notes"] = notes_map.get(item["id"], [])[:5]
             out.append(item)
         return out
 
-    def add_cocktail(self, name: str, maker: str, description: str = "") -> Dict[str, Any]:
+    def add_cocktail(
+        self,
+        name: str,
+        maker: str,
+        description: str = "",
+        has_alcohol: Any = True,
+    ) -> Dict[str, Any]:
         clean_name = name.strip()
         clean_maker = maker.strip()
         if not clean_name or not clean_maker:
             raise ValueError("Cocktail name and maker are required.")
+        alc_int = 1 if self._parse_bool(has_alcohol, default=True) else 0
         with self.connect() as conn:
             cur = conn.execute(
-                "INSERT INTO cocktails (name, maker, description, image_path, created_at) "
-                "VALUES (?, ?, ?, '', ?)",
-                (clean_name, clean_maker, description.strip(), _now_iso()),
+                "INSERT INTO cocktails (name, maker, description, has_alcohol, image_path, created_at) "
+                "VALUES (?, ?, ?, ?, '', ?)",
+                (clean_name, clean_maker, description.strip(), alc_int, _now_iso()),
             )
             row = conn.execute(
-                "SELECT id, name, maker, description, created_at FROM cocktails WHERE id = ?",
+                "SELECT id, name, maker, description, has_alcohol, created_at FROM cocktails WHERE id = ?",
                 (cur.lastrowid,),
             ).fetchone()
         res = dict(row)
+        res["has_alcohol"] = bool(res["has_alcohol"])
         res["vote_count"] = 0
         res["recent_notes"] = []
         return res
@@ -298,15 +330,21 @@ class Database:
             if not name or not maker:
                 raise ValueError("Cocktail name and maker are required.")
             description = str(patch.get("description", row["description"])).strip()
+            if "has_alcohol" in patch:
+                has_alcohol = 1 if self._parse_bool(patch["has_alcohol"], default=True) else 0
+            else:
+                has_alcohol = int(row["has_alcohol"])
             conn.execute(
-                "UPDATE cocktails SET name = ?, maker = ?, description = ? WHERE id = ?",
-                (name, maker, description, cocktail_id),
+                "UPDATE cocktails SET name = ?, maker = ?, description = ?, has_alcohol = ? WHERE id = ?",
+                (name, maker, description, has_alcohol, cocktail_id),
             )
             updated = conn.execute(
-                "SELECT id, name, maker, description, created_at FROM cocktails WHERE id = ?",
+                "SELECT id, name, maker, description, has_alcohol, created_at FROM cocktails WHERE id = ?",
                 (cocktail_id,),
             ).fetchone()
-        return dict(updated)
+        res = dict(updated)
+        res["has_alcohol"] = bool(res["has_alcohol"])
+        return res
 
     def delete_cocktail(self, cocktail_id: int) -> None:
         with self.connect() as conn:

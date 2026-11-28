@@ -129,6 +129,15 @@
           <label for="c-desc">Ingredients / Short Description</label>
           <input id="c-desc" type="text" placeholder="e.g. Mezcal, Campari, sweet vermouth, torched rosemary" />
         </div>
+        <div class="field">
+          <label class="toggle-row" for="c-alcohol" style="margin-bottom:0;">
+            <div>
+              <div style="font-weight:700; color:var(--text); font-size:0.9rem;">Contains alcohol</div>
+              <div id="c-alcohol-hint" style="font-size:0.78rem; color:var(--muted);">Cocktail (with alcohol)</div>
+            </div>
+            <input id="c-alcohol" type="checkbox" checked />
+          </label>
+        </div>
         <button id="add-cocktail-btn" class="btn btn-primary" type="button" style="width:100%;">Add Cocktail</button>
       </div>
 
@@ -238,7 +247,7 @@
       cList.innerHTML = cocktails.length ? cocktails.map(c => `
         <div class="cocktail-admin-item">
           <div style="flex:1; min-width:0;">
-            <div style="font-weight:800;">${escapeHtml(c.name)}</div>
+            <div style="font-weight:800;">${escapeHtml(c.name)} ${c.has_alcohol === false ? `<span class="mocktail-badge">Mocktail</span>` : ""}</div>
             <div style="font-size:0.84rem; color:var(--muted);">By ${escapeHtml(c.maker)} &middot; ${c.vote_count} votes</div>
           </div>
           <button class="btn btn-danger btn-sm" type="button" data-c-del="${c.id}">Delete</button>
@@ -370,19 +379,28 @@
       } catch (e) { showToast(e.message); }
     });
 
+    document.getElementById("c-alcohol").addEventListener("change", (e) => {
+      document.getElementById("c-alcohol-hint").textContent = e.target.checked
+        ? "Cocktail (with alcohol)"
+        : "Mocktail (alcohol-free)";
+    });
+
     document.getElementById("add-cocktail-btn").addEventListener("click", async () => {
       const name = document.getElementById("c-name").value;
       const maker = document.getElementById("c-maker").value;
       const description = document.getElementById("c-desc").value;
+      const has_alcohol = document.getElementById("c-alcohol").checked;
       try {
         await api("/api/admin/cocktails", {
           method: "POST",
-          body: { name, maker, description },
+          body: { name, maker, description, has_alcohol },
         });
         document.getElementById("c-name").value = "";
         document.getElementById("c-maker").value = "";
         document.getElementById("c-desc").value = "";
-        showToast("Cocktail added");
+        document.getElementById("c-alcohol").checked = true;
+        document.getElementById("c-alcohol-hint").textContent = "Cocktail (with alcohol)";
+        showToast(has_alcohol ? "Cocktail added" : "Mocktail added");
         await refresh();
       } catch (e) { showToast(e.message); }
     });

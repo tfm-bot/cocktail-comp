@@ -84,9 +84,18 @@
           <label for="g-maker">Made By</label>
           <input id="g-maker" type="text" placeholder="Your name" maxlength="40" />
         </div>
-        <div style="margin-bottom:12px;">
+        <div style="margin-bottom:10px;">
           <label for="g-desc">Ingredients / Short Description (optional)</label>
           <input id="g-desc" type="text" placeholder="e.g. Mezcal, Campari, sweet vermouth" maxlength="140" />
+        </div>
+        <div style="margin-bottom:12px;">
+          <label class="toggle-row" for="g-alcohol" style="margin-bottom:0;">
+            <div>
+              <div style="font-weight:700; color:var(--text); font-size:0.9rem;">Contains alcohol</div>
+              <div id="g-alcohol-hint" style="font-size:0.78rem; color:var(--muted);">Cocktail (with alcohol)</div>
+            </div>
+            <input id="g-alcohol" type="checkbox" checked />
+          </label>
         </div>
         <button id="guest-submit-cocktail" class="btn btn-primary" type="button" style="width:100%;">Add to Menu</button>
       </div>
@@ -193,7 +202,7 @@
         card.innerHTML = `
           <div class="cocktail-head">
             <div>
-              <h2 class="cocktail-name">${escapeHtml(c.name)}</h2>
+              <h2 class="cocktail-name">${escapeHtml(c.name)} ${c.has_alcohol === false ? `<span class="mocktail-badge">Mocktail</span>` : ""}</h2>
               <div class="cocktail-maker">Made by ${escapeHtml(c.maker)}</div>
             </div>
             ${existing ? `<span class="voted-badge">&#10003; Rated</span>` : ""}
@@ -306,11 +315,18 @@
       }
     });
 
+    document.getElementById("g-alcohol").addEventListener("change", (e) => {
+      document.getElementById("g-alcohol-hint").textContent = e.target.checked
+        ? "Cocktail (with alcohol)"
+        : "Mocktail (alcohol-free)";
+    });
+
     document.getElementById("guest-submit-cocktail").addEventListener("click", async () => {
       const btn = document.getElementById("guest-submit-cocktail");
       const name = document.getElementById("g-name").value.trim();
       const maker = document.getElementById("g-maker").value.trim();
       const description = document.getElementById("g-desc").value.trim();
+      const has_alcohol = document.getElementById("g-alcohol").checked;
       if (!name || !maker) {
         showToast("Please enter cocktail name and maker");
         return;
@@ -320,7 +336,7 @@
         const resp = await fetch("/api/cocktails", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ name, maker, description }),
+          body: JSON.stringify({ name, maker, description, has_alcohol }),
         });
         const data = await resp.json();
         if (!resp.ok) {
@@ -328,8 +344,10 @@
         } else {
           document.getElementById("g-name").value = "";
           document.getElementById("g-desc").value = "";
+          document.getElementById("g-alcohol").checked = true;
+          document.getElementById("g-alcohol-hint").textContent = "Cocktail (with alcohol)";
           document.getElementById("guest-add-form").classList.add("hidden");
-          showToast("Cocktail added!");
+          showToast(has_alcohol ? "Cocktail added!" : "Mocktail added!");
           await loadInitial();
         }
       } catch (e) {
