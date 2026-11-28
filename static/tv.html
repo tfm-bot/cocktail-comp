@@ -657,7 +657,12 @@
       `;
     }
 
+    let lastStateJson = "";
+
     function render(state) {
+      const stateJson = JSON.stringify(state);
+      if (stateJson === lastStateJson) return;
+      lastStateJson = stateJson;
       latestState = state;
       const { settings, total_votes, recent_activity } = state;
       document.body.dataset.theme = settings.tv_theme || "speakeasy";
@@ -715,6 +720,9 @@
     }
 
     fetch("/api/state").then(r => r.json()).then(render).then(connectSSE);
+    setInterval(() => {
+      fetch("/api/state").then(r => r.json()).then(render).catch(() => {});
+    }, 4000);
   </script>
 </body>
 </html>

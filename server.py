@@ -104,13 +104,15 @@ def _make_handler(ctx: AppContext):
                 self._send_json(HTTPStatus.NOT_FOUND, {"error": "Not found"})
                 return
             ctype, _ = mimetypes.guess_type(str(path))
+            extra = None
             if path.suffix == ".css":
                 ctype = "text/css; charset=utf-8"
             elif path.suffix == ".js":
                 ctype = "application/javascript; charset=utf-8"
             elif path.suffix == ".html":
                 ctype = "text/html; charset=utf-8"
-            self._send_bytes(HTTPStatus.OK, path.read_bytes(), ctype or "application/octet-stream")
+                extra = {"Cache-Control": "no-store"}
+            self._send_bytes(HTTPStatus.OK, path.read_bytes(), ctype or "application/octet-stream", extra_headers=extra)
 
         def _read_json_body(self) -> Dict[str, Any]:
             length = int(self.headers.get("Content-Length", "0"))
@@ -182,6 +184,7 @@ def _make_handler(ctx: AppContext):
                 self.send_response(HTTPStatus.OK)
                 self.send_header("Content-Type", "text/event-stream; charset=utf-8")
                 self.send_header("Cache-Control", "no-cache")
+                self.send_header("X-Accel-Buffering", "no")
                 self.send_header("Connection", "keep-alive")
                 self.end_headers()
                 q = ctx.hub.subscribe()
