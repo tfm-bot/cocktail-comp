@@ -94,7 +94,7 @@ class CocktailAppTests(unittest.TestCase):
         )
         self.assertEqual(status, 201)
 
-        # 3. Add two cocktails
+        # 3. Add two cocktails (one via admin, one via public guest endpoint)
         s1, c1 = self._req(
             "/api/admin/cocktails",
             method="POST",
@@ -108,10 +108,9 @@ class CocktailAppTests(unittest.TestCase):
         self.assertEqual(s1, 201)
 
         s2, c2 = self._req(
-            "/api/admin/cocktails",
+            "/api/cocktails",
             method="POST",
             body={"name": "Yuzu Spritz", "maker": "Jo", "description": "Yuzu, gin, prosecco"},
-            pin="9999",
         )
         self.assertEqual(s2, 201)
 
@@ -181,16 +180,24 @@ class CocktailAppTests(unittest.TestCase):
         )
         self.assertEqual(s_bad, 400)
 
-        # 5. Close voting, set neon theme + step 4 reveal
+        # 5. Close voting & guest submissions, set neon theme + step 4 reveal
         s_set, updated_settings = self._req(
             "/api/admin/settings",
             method="PATCH",
-            body={"voting_open": False, "tv_mode": "reveal", "tv_theme": "neon", "reveal_step": 4},
+            body={"voting_open": False, "guest_submissions": False, "tv_mode": "reveal", "tv_theme": "neon", "reveal_step": 4},
             pin="9999",
         )
         self.assertEqual(s_set, 200)
         self.assertEqual(updated_settings["tv_theme"], "neon")
         self.assertEqual(updated_settings["reveal_step"], 4)
+
+        # Guest cocktail submission while locked returns 403
+        s_locked, _ = self._req(
+            "/api/cocktails",
+            method="POST",
+            body={"name": "Late Entry", "maker": "Pat"},
+        )
+        self.assertEqual(s_locked, 403)
 
         # Voting while closed returns 403
         s_closed, _ = self._req(

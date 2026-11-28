@@ -90,6 +90,7 @@
         </div>
         <div class="row" style="margin-top:14px;">
           <button id="toggle-voting-btn" class="btn btn-primary" type="button">Toggle Voting</button>
+          <button id="toggle-submissions-btn" class="btn btn-secondary" type="button">Lock Guest Entries</button>
           <button id="toggle-tv-btn" class="btn btn-secondary" type="button">Switch TV Mode</button>
           <button id="reset-votes-btn" class="btn btn-danger btn-sm" type="button" style="margin-left:auto;">Reset All Votes</button>
         </div>
@@ -185,6 +186,9 @@
 
       const voteBtn = document.getElementById("toggle-voting-btn");
       voteBtn.textContent = settings.voting_open ? "Close Voting" : "Reopen Voting";
+
+      const subBtn = document.getElementById("toggle-submissions-btn");
+      subBtn.textContent = settings.guest_submissions ? "Lock Guest Entries" : "Allow Guest Entries";
 
       const isReveal = settings.tv_mode === "reveal";
       document.getElementById("toggle-tv-btn").textContent = isReveal
@@ -318,6 +322,13 @@
     document.getElementById("toggle-voting-btn").addEventListener("click", async () => {
       try {
         await api("/api/admin/settings", { method: "PATCH", body: { voting_open: !state.settings.voting_open } });
+        await refresh();
+      } catch (e) { showToast(e.message); }
+    });
+
+    document.getElementById("toggle-submissions-btn").addEventListener("click", async () => {
+      try {
+        await api("/api/admin/settings", { method: "PATCH", body: { guest_submissions: !state.settings.guest_submissions } });
         await refresh();
       } catch (e) { showToast(e.message); }
     });

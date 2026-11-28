@@ -109,6 +109,7 @@ class Database:
             defaults = {
                 "title": "Home Cocktail Competition",
                 "voting_open": "1",
+                "guest_submissions": "1",
                 "tv_mode": "tasting",
                 "tv_theme": "speakeasy",
                 "reveal_step": "4",
@@ -151,6 +152,7 @@ class Database:
         return {
             "title": raw.get("title", "Home Cocktail Competition"),
             "voting_open": raw.get("voting_open", "1") == "1",
+            "guest_submissions": raw.get("guest_submissions", "1") == "1",
             "tv_mode": raw.get("tv_mode", "tasting"),
             "tv_theme": theme,
             "reveal_step": reveal_step,
@@ -158,12 +160,12 @@ class Database:
         }
 
     def update_settings(self, patch: Dict[str, Any]) -> Dict[str, Any]:
-        allowed = {"title", "voting_open", "tv_mode", "tv_theme", "reveal_step", "tunnel_url"}
+        allowed = {"title", "voting_open", "guest_submissions", "tv_mode", "tv_theme", "reveal_step", "tunnel_url"}
         with self.connect() as conn:
             for key, val in patch.items():
                 if key not in allowed:
                     continue
-                if key == "voting_open":
+                if key in ("voting_open", "guest_submissions"):
                     sval = "1" if bool(val) else "0"
                 elif key == "tv_mode":
                     sval = "reveal" if val == "reveal" else "tasting"

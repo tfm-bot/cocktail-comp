@@ -232,6 +232,22 @@ def _make_handler(ctx: AppContext):
                     self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
                 return
 
+            if path == "/api/cocktails":
+                if not ctx.db.get_settings()["guest_submissions"]:
+                    self._send_json(HTTPStatus.FORBIDDEN, {"error": "Guest cocktail submissions are closed."})
+                    return
+                try:
+                    created = ctx.db.add_cocktail(
+                        name=str(body.get("name", "")),
+                        maker=str(body.get("maker", "")),
+                        description=str(body.get("description", "")),
+                    )
+                    ctx.notify_state()
+                    self._send_json(HTTPStatus.CREATED, created)
+                except ValueError as exc:
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+                return
+
             if path == "/api/admin/auth":
                 pin = str(body.get("pin", ""))
                 if ctx.verify_pin(pin):

@@ -67,6 +67,31 @@
       <input id="voter-name" type="text" placeholder="e.g. Alex" maxlength="40" />
     </div>
 
+    <div id="guest-add-wrap" class="card hidden">
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:10px;">
+        <div>
+          <div style="font-weight:800;">Entering a cocktail?</div>
+          <div style="font-size:0.84rem; color:var(--muted);">Add your drink to the menu</div>
+        </div>
+        <button id="toggle-add-btn" class="btn btn-secondary btn-sm" type="button">+ Add Cocktail</button>
+      </div>
+      <div id="guest-add-form" class="hidden" style="margin-top:14px; padding-top:14px; border-top:1px solid var(--border);">
+        <div style="margin-bottom:10px;">
+          <label for="g-name">Cocktail Name</label>
+          <input id="g-name" type="text" placeholder="e.g. Smoked Maple Negroni" maxlength="60" />
+        </div>
+        <div style="margin-bottom:10px;">
+          <label for="g-maker">Made By</label>
+          <input id="g-maker" type="text" placeholder="Your name" maxlength="40" />
+        </div>
+        <div style="margin-bottom:12px;">
+          <label for="g-desc">Ingredients / Short Description (optional)</label>
+          <input id="g-desc" type="text" placeholder="e.g. Mezcal, Campari, sweet vermouth" maxlength="140" />
+        </div>
+        <button id="guest-submit-cocktail" class="btn btn-primary" type="button" style="width:100%;">Add to Menu</button>
+      </div>
+    </div>
+
     <div class="progress-bar" id="progress-bar"></div>
     <div id="cocktail-list"></div>
 
@@ -120,6 +145,7 @@
       if (!appState) return;
       const { settings, categories, cocktails } = appState;
       document.getElementById("comp-title").textContent = settings.title;
+      document.getElementById("guest-add-wrap").classList.toggle("hidden", !settings.guest_submissions);
 
       const pill = document.getElementById("status-pill");
       if (settings.voting_open) {
@@ -270,6 +296,48 @@
         setTimeout(connectSSE, 3000);
       };
     }
+
+    document.getElementById("toggle-add-btn").addEventListener("click", () => {
+      const form = document.getElementById("guest-add-form");
+      form.classList.toggle("hidden");
+      const makerInp = document.getElementById("g-maker");
+      if (!makerInp.value && nameInput.value.trim()) {
+        makerInp.value = nameInput.value.trim();
+      }
+    });
+
+    document.getElementById("guest-submit-cocktail").addEventListener("click", async () => {
+      const btn = document.getElementById("guest-submit-cocktail");
+      const name = document.getElementById("g-name").value.trim();
+      const maker = document.getElementById("g-maker").value.trim();
+      const description = document.getElementById("g-desc").value.trim();
+      if (!name || !maker) {
+        showToast("Please enter cocktail name and maker");
+        return;
+      }
+      btn.disabled = true;
+      try {
+        const resp = await fetch("/api/cocktails", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ name, maker, description }),
+        });
+        const data = await resp.json();
+        if (!resp.ok) {
+          showToast(data.error || "Could not add cocktail");
+        } else {
+          document.getElementById("g-name").value = "";
+          document.getElementById("g-desc").value = "";
+          document.getElementById("guest-add-form").classList.add("hidden");
+          showToast("Cocktail added!");
+          await loadInitial();
+        }
+      } catch (e) {
+        showToast("Network error — try again");
+      } finally {
+        btn.disabled = false;
+      }
+    });
 
     loadInitial().then(connectSSE);
   </script>
