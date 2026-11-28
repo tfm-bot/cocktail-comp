@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Cocktail Competition — Host Admin</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+  <style>
+    .row {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+    .field {
+      margin-bottom: 12px;
+    }
+    .cat-item, .cocktail-admin-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 0;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+    }
+    .cat-item:last-child, .cocktail-admin-item:last-child {
+      border-bottom: none;
+    }
+    .mini-thumb {
+      width: 52px;
+      height: 52px;
+      border-radius: 10px;
+      object-fit: cover;
+      background: var(--surface-2);
+      flex-shrink: 0;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="header">
+      <div>
+        <h1 class="title">Host Admin</h1>
+        <p class="subtitle"><a href="/tv" target="_blank">Open TV Display</a> &middot; <a href="/vote" target="_blank">Open Vote Page</a></p>
+      </div>
+      <span class="pill" id="admin-badge">Locked</span>
+    </div>
+
+    <div id="login-card" class="card">
+      <h2 style="margin:0 0 10px;">Enter Host PIN</h2>
+      <p class="subtitle" style="margin-bottom:14px;">Default PIN is <code>1234</code> unless overridden via <code>ADMIN_PIN</code>.</p>
+      <div class="row">
+        <input id="pin-input" type="password" placeholder="Host PIN" style="flex:1;" />
+        <button id="pin-btn" class="btn btn-primary" type="button">Unlock</button>
+      </div>
+    </div>
+
+    <div id="admin-panel" class="hidden">
+      <div class="card">
+        <h2 style="margin:0 0 12px;">Competition &amp; TV Controls</h2>
+        <div class="field">
+          <label for="set-title">Event Title</label>
+          <div class="row">
+            <input id="set-title" type="text" style="flex:1;" />
+            <button id="save-title-btn" class="btn btn-secondary btn-sm" type="button">Save</button>
+          </div>
+        </div>
+        <div class="field">
+          <label for="set-tunnel">Public URL override for QR code (optional — leave blank to auto-detect)</label>
+          <div class="row">
+            <input id="set-tunnel" type="text" placeholder="https://your-name.trycloudflare.com" style="flex:1;" />
+            <button id="save-tunnel-btn" class="btn btn-secondary btn-sm" type="button">Save</button>
+          </div>
+        </div>
+        <div class="row" style="margin-top:14px;">
+          <button id="toggle-voting-btn" class="btn btn-primary" type="button">Toggle Voting</button>
+          <button id="toggle-tv-btn" class="btn btn-secondary" type="button">Switch TV Mode</button>
+          <button id="reset-votes-btn" class="btn btn-danger btn-sm" type="button" style="margin-left:auto;">Reset All Votes</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2 style="margin:0 0 10px;">Scoring Categories (1–5)</h2>
+        <div id="cat-list"></div>
+        <div class="row" style="margin-top:12px;">
+          <input id="new-cat-name" type="text" placeholder="Add category (e.g. Balance, Garnish)" style="flex:1;" />
+          <button id="add-cat-btn" class="btn btn-primary btn-sm" type="button">Add Category</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2 style="margin:0 0 12px;">Add Cocktail</h2>
+        <div class="field">
+          <label for="c-name">Cocktail Name</label>
+          <input id="c-name" type="text" placeholder="e.g. Smoked Maple Negroni" />
+        </div>
+        <div class="field">
+          <label for="c-maker">Made By</label>
+          <input id="c-maker" type="text" placeholder="e.g. Sam" />
+        </div>
+        <div class="field">
+          <label for="c-desc">Ingredients / Short Description</label>
+          <input id="c-desc" type="text" placeholder="e.g. Mezcal, Campari, sweet vermouth, torched rosemary" />
+        </div>
+        <div class="field">
+          <label for="c-photo">Photo (optional)</label>
+          <input id="c-photo" type="file" accept="image/*" />
+        </div>
+        <button id="add-cocktail-btn" class="btn btn-primary" type="button" style="width:100%;">Add Cocktail</button>
+      </div>
+
+      <div class="card">
+        <h2 style="margin:0 0 10px;">Entries</h2>
+        <div id="cocktail-admin-list"></div>
+      </div>
+
+      <div class="card">
+        <h2 style="margin:0 0 10px;">Live Standings Preview</h2>
+        <div id="results-preview" style="color:var(--muted); font-size:0.9rem;"></div>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <script>
+    const PIN_KEY = "cocktail_admin_pin";
+    let adminPin = sessionStorage.getItem(PIN_KEY) || "";
+    let state = null;
+
+    function showToast(msg) {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.classList.remove("hidden");
+      clearTimeout(showToast._t);
+      showToast._t = setTimeout(() => el.classList.add("hidden"), 2400);
+    }
+
+    function escapeHtml(s) {
+      const div = document.createElement("div");
+      div.textContent = s || "";
+      return div.innerHTML;
+    }
+
+    async function api(url, opts = {}) {
+      const headers = { ...(opts.headers || {}), "X-Admin-Pin": adminPin };
+      if (opts.body && typeof opts.body === "object") {
+        headers["Content-Type"] = "application/json";
+        opts.body = JSON.stringify(opts.body);
+      }
+      const resp = await fetch(url, { ...opts, headers });
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok) throw new Error(data.error || "Request failed");
+      return data;
+    }
+
+    async function resizeImageToDataUrl(file) {
+      if (!file) return "";
+      const bitmap = await createImageBitmap(file);
+      const maxW = 1200;
+      const scale = Math.min(1, maxW / bitmap.width);
+      const w = Math.round(bitmap.width * scale);
+      const h = Math.round(bitmap.height * scale);
+      const canvas = document.createElement("canvas");
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext("2d");
+      ctx.drawImage(bitmap, 0, 0, w, h);
+      return canvas.toDataURL("image/jpeg", 0.85);
+    }
+
+    function render() {
+      if (!state) return;
+      const { settings, categories, cocktails, results } = state;
+      document.getElementById("set-title").value = settings.title;
+      document.getElementById("set-tunnel").value = settings.tunnel_url || "";
+
+      const voteBtn = document.getElementById("toggle-voting-btn");
+      voteBtn.textContent = settings.voting_open ? "Close Voting" : "Reopen Voting";
+
+      const tvBtn = document.getElementById("toggle-tv-btn");
+      tvBtn.textContent = settings.tv_mode === "reveal"
+        ? "TV: Results Reveal (Switch to Tasting)"
+        : "TV: Tasting Menu (Reveal Results)";
+
+      const catList = document.getElementById("cat-list");
+      catList.innerHTML = categories.map(cat => `
+        <div class="cat-item">
+          <input type="text" value="${escapeHtml(cat.name)}" data-cat-name="${cat.id}" style="flex:1;" />
+          <button class="btn btn-secondary btn-sm" type="button" data-cat-save="${cat.id}">Rename</button>
+          <button class="btn btn-danger btn-sm" type="button" data-cat-del="${cat.id}">Delete</button>
+        </div>
+      `).join("");
+
+      catList.querySelectorAll("[data-cat-save]").forEach(btn => {
+        btn.addEventListener("click", async () => {
+          const id = btn.dataset.catSave;
+          const name = catList.querySelector(`[data-cat-name="${id}"]`).value;
+          try {
+            await api(`/api/admin/categories/${id}`, { method: "PATCH", body: { name } });
+            showToast("Category updated");
+            await refresh();
+          } catch (e) { showToast(e.message); }
+        });
+      });
+
+      catList.querySelectorAll("[data-cat-del]").forEach(btn => {
+        btn.addEventListener("click", async () => {
+          const id = btn.dataset.catDel;
+          if (!confirm("Delete this category and its scores?")) return;
+          try {
+            await api(`/api/admin/categories/${id}`, { method: "DELETE" });
+            showToast("Category deleted");
+            await refresh();
+          } catch (e) { showToast(e.message); }
+        });
+      });
+
+      const cList = document.getElementById("cocktail-admin-list");
+      cList.innerHTML = cocktails.length ? cocktails.map(c => `
+        <div class="cocktail-admin-item">
+          ${c.image_path ? `<img class="mini-thumb" src="${escapeHtml(c.image_path)}" alt="" />` : `<div class="mini-thumb" style="display:flex;align-items:center;justify-content:center;">&#127864;</div>`}
+          <div style="flex:1; min-width:0;">
+            <div style="font-weight:800;">${escapeHtml(c.name)}</div>
+            <div style="font-size:0.84rem; color:var(--muted);">By ${escapeHtml(c.maker)} &middot; ${c.vote_count} votes</div>
+          </div>
+          <button class="btn btn-danger btn-sm" type="button" data-c-del="${c.id}">Delete</button>
+        </div>
+      `).join("") : `<div style="color:var(--muted);">No cocktails yet.</div>`;
+
+      cList.querySelectorAll("[data-c-del]").forEach(btn => {
+        btn.addEventListener("click", async () => {
+          const id = btn.dataset.cDel;
+          if (!confirm("Delete this cocktail?")) return;
+          try {
+            await api(`/api/admin/cocktails/${id}`, { method: "DELETE" });
+            showToast("Cocktail deleted");
+            await refresh();
+          } catch (e) { showToast(e.message); }
+        });
+      });
+
+      const preview = document.getElementById("results-preview");
+      if (results && results.leaderboard && results.leaderboard.length) {
+        preview.innerHTML = results.leaderboard.map((r, i) =>
+          `<div style="padding:4px 0;"><strong>#${i + 1} ${escapeHtml(r.name)}</strong> (${escapeHtml(r.maker)}) — ${r.overall_average.toFixed(2)} / 5 (${r.vote_count} votes)</div>`
+        ).join("");
+      } else {
+        preview.textContent = "No votes yet.";
+      }
+    }
+
+    async function refresh() {
+      state = await api("/api/state");
+      render();
+    }
+
+    async function unlock(pin) {
+      await api("/api/admin/auth", { method: "POST", body: { pin } });
+      adminPin = pin;
+      sessionStorage.setItem(PIN_KEY, pin);
+      document.getElementById("login-card").classList.add("hidden");
+      document.getElementById("admin-panel").classList.remove("hidden");
+      const badge = document.getElementById("admin-badge");
+      badge.textContent = "Unlocked";
+      badge.className = "pill open";
+      await refresh();
+    }
+
+    document.getElementById("pin-btn").addEventListener("click", async () => {
+      const pin = document.getElementById("pin-input").value;
+      try {
+        adminPin = pin;
+        await unlock(pin);
+      } catch (e) {
+        adminPin = "";
+        showToast(e.message);
+      }
+    });
+
+    document.getElementById("save-title-btn").addEventListener("click", async () => {
+      try {
+        await api("/api/admin/settings", { method: "PATCH", body: { title: document.getElementById("set-title").value } });
+        showToast("Title saved");
+        await refresh();
+      } catch (e) { showToast(e.message); }
+    });
+
+    document.getElementById("save-tunnel-btn").addEventListener("click", async () => {
+      try {
+        await api("/api/admin/settings", { method: "PATCH", body: { tunnel_url: document.getElementById("set-tunnel").value } });
+        showToast("URL override saved");
+        await refresh();
+      } catch (e) { showToast(e.message); }
+    });
+
+    document.getElementById("toggle-voting-btn").addEventListener("click", async () => {
+      try {
+        await api("/api/admin/settings", { method: "PATCH", body: { voting_open: !state.settings.voting_open } });
+        await refresh();
+      } catch (e) { showToast(e.message); }
+    });
+
+    document.getElementById("toggle-tv-btn").addEventListener("click", async () => {
+      const next = state.settings.tv_mode === "reveal" ? "tasting" : "reveal";
+      try {
+        await api("/api/admin/settings", { method: "PATCH", body: { tv_mode: next } });
+        await refresh();
+      } catch (e) { showToast(e.message); }
+    });
+
+    document.getElementById("reset-votes-btn").addEventListener("click", async () => {
+      if (!confirm("Clear ALL votes? Cocktails and categories will be kept.")) return;
+      try {
+        await api("/api/admin/reset-votes", { method: "POST" });
+        showToast("Votes cleared");
+        await refresh();
+      } catch (e) { showToast(e.message); }
+    });
+
+    document.getElementById("add-cat-btn").addEventListener("click", async () => {
+      const inp = document.getElementById("new-cat-name");
+      try {
+        await api("/api/admin/categories", { method: "POST", body: { name: inp.value } });
+        inp.value = "";
+        showToast("Category added");
+        await refresh();
+      } catch (e) { showToast(e.message); }
+    });
+
+    document.getElementById("add-cocktail-btn").addEventListener("click", async () => {
+      const name = document.getElementById("c-name").value;
+      const maker = document.getElementById("c-maker").value;
+      const description = document.getElementById("c-desc").value;
+      const file = document.getElementById("c-photo").files[0];
+      try {
+        const image_data = file ? await resizeImageToDataUrl(file) : "";
+        await api("/api/admin/cocktails", {
+          method: "POST",
+          body: { name, maker, description, image_data },
+        });
+        document.getElementById("c-name").value = "";
+        document.getElementById("c-maker").value = "";
+        document.getElementById("c-desc").value = "";
+        document.getElementById("c-photo").value = "";
+        showToast("Cocktail added");
+        await refresh();
+      } catch (e) { showToast(e.message); }
+    });
+
+    if (adminPin) {
+      unlock(adminPin).catch(() => {
+        adminPin = "";
+        sessionStorage.removeItem(PIN_KEY);
+      });
+    }
+  </script>
+</body>
+</html>

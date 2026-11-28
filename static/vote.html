@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Cocktail Competition — Vote</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+  <style>
+    .cocktail-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 10px;
+      margin-top: 12px;
+    }
+    .cocktail-name {
+      margin: 0;
+      font-size: 1.25rem;
+      font-weight: 800;
+    }
+    .cocktail-maker {
+      color: var(--accent-bright);
+      font-size: 0.9rem;
+      font-weight: 600;
+      margin-top: 2px;
+    }
+    .cocktail-desc {
+      color: var(--muted);
+      font-size: 0.9rem;
+      margin: 8px 0 12px;
+      line-height: 1.4;
+    }
+    .voted-badge {
+      background: rgba(52, 211, 153, 0.14);
+      color: var(--green);
+      border: 1px solid rgba(52, 211, 153, 0.35);
+      border-radius: 999px;
+      padding: 4px 10px;
+      font-size: 0.75rem;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+    .progress-bar {
+      font-size: 0.85rem;
+      color: var(--muted);
+      margin-bottom: 14px;
+    }
+    .footer-links {
+      text-align: center;
+      margin-top: 28px;
+      font-size: 0.85rem;
+      color: var(--muted);
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="header">
+      <div>
+        <h1 class="title" id="comp-title">Home Cocktail Competition</h1>
+        <p class="subtitle">Rate each drink 1–5 and drop a tasting note</p>
+      </div>
+      <span class="pill open" id="status-pill">Voting Open</span>
+    </div>
+
+    <div class="card">
+      <label for="voter-name">Your name (optional)</label>
+      <input id="voter-name" type="text" placeholder="e.g. Alex" maxlength="40" />
+    </div>
+
+    <div class="progress-bar" id="progress-bar"></div>
+    <div id="cocktail-list"></div>
+
+    <div class="footer-links">
+      <a href="/tv">TV Scoreboard</a> &middot; <a href="/admin">Host Admin</a>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <script>
+    const TOKEN_KEY = "cocktail_voter_token";
+    const NAME_KEY = "cocktail_voter_name";
+
+    function getVoterToken() {
+      let tok = localStorage.getItem(TOKEN_KEY);
+      if (!tok) {
+        tok = (crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).slice(2) + Date.now().toString(36));
+        localStorage.setItem(TOKEN_KEY, tok);
+      }
+      return tok;
+    }
+
+    const voterToken = getVoterToken();
+    const nameInput = document.getElementById("voter-name");
+    nameInput.value = localStorage.getItem(NAME_KEY) || "";
+    nameInput.addEventListener("input", () => {
+      localStorage.setItem(NAME_KEY, nameInput.value);
+    });
+
+    let appState = null;
+    let myVotes = {};
+    const draftScores = {};
+    const draftNotes = {};
+
+    function showToast(msg) {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.classList.remove("hidden");
+      clearTimeout(showToast._t);
+      showToast._t = setTimeout(() => el.classList.add("hidden"), 2400);
+    }
+
+    function escapeHtml(s) {
+      const div = document.createElement("div");
+      div.textContent = s || "";
+      return div.innerHTML;
+    }
+
+    function render() {
+      if (!appState) return;
+      const { settings, categories, cocktails } = appState;
+      document.getElementById("comp-title").textContent = settings.title;
+
+      const pill = document.getElementById("status-pill");
+      if (settings.voting_open) {
+        pill.textContent = "Voting Open";
+        pill.className = "pill open";
+      } else {
+        pill.textContent = "Voting Closed";
+        pill.className = "pill closed";
+      }
+
+      const ratedCount = cocktails.filter(c => Boolean(myVotes[c.id])).length;
+      document.getElementById("progress-bar").textContent =
+        cocktails.length
+          ? `You've rated ${ratedCount} of ${cocktails.length} cocktails`
+          : "No cocktails added yet — check back shortly!";
+
+      const list = document.getElementById("cocktail-list");
+      list.innerHTML = "";
+
+      for (const c of cocktails) {
+        const existing = myVotes[c.id];
+        if (!draftScores[c.id]) {
+          draftScores[c.id] = existing ? { ...existing.scores } : {};
+        }
+        if (draftNotes[c.id] === undefined) {
+          draftNotes[c.id] = existing ? (existing.notes || "") : "";
+        }
+
+        const card = document.createElement("div");
+        card.className = "card";
+
+        const mediaHtml = c.image_path
+          ? `<img class="cocktail-thumb" src="${escapeHtml(c.image_path)}" alt="${escapeHtml(c.name)}" />`
+          : `<div class="cocktail-placeholder" aria-hidden="true">&#127864;</div>`;
+
+        const catRowsHtml = categories.map(cat => {
+          const val = Number(draftScores[c.id][String(cat.id)] || 0);
+          const buttons = [1, 2, 3, 4, 5].map(n =>
+            `<button type="button" class="star-btn ${val === n ? "active" : ""}" data-cid="${c.id}" data-cat="${cat.id}" data-val="${n}" ${settings.voting_open ? "" : "disabled"}>${n}</button>`
+          ).join("");
+          return `
+            <div class="rating-row">
+              <span class="rating-label">${escapeHtml(cat.name)}</span>
+              <div class="stars">${buttons}</div>
+            </div>
+          `;
+        }).join("");
+
+        card.innerHTML = `
+          ${mediaHtml}
+          <div class="cocktail-head">
+            <div>
+              <h2 class="cocktail-name">${escapeHtml(c.name)}</h2>
+              <div class="cocktail-maker">Made by ${escapeHtml(c.maker)}</div>
+            </div>
+            ${existing ? `<span class="voted-badge">&#10003; Rated</span>` : ""}
+          </div>
+          ${c.description ? `<p class="cocktail-desc">${escapeHtml(c.description)}</p>` : `<div style="height:8px"></div>`}
+          <div>${catRowsHtml}</div>
+          <div style="margin-top: 12px;">
+            <label for="notes-${c.id}">Tasting notes (for the word cloud)</label>
+            <input id="notes-${c.id}" type="text" maxlength="120" placeholder="e.g. smoky, citrusy, dangerous..." value="${escapeHtml(draftNotes[c.id])}" ${settings.voting_open ? "" : "disabled"} />
+          </div>
+          <div style="margin-top: 12px;">
+            <button type="button" class="btn btn-primary" style="width:100%" data-submit="${c.id}" ${settings.voting_open ? "" : "disabled"}>
+              ${existing ? "Update Vote" : "Submit Vote"}
+            </button>
+          </div>
+        `;
+        list.appendChild(card);
+      }
+
+      list.querySelectorAll(".star-btn").forEach(btn => {
+        btn.addEventListener("click", () => {
+          const cid = btn.dataset.cid;
+          const cat = btn.dataset.cat;
+          const val = Number(btn.dataset.val);
+          draftScores[cid][cat] = val;
+          render();
+        });
+      });
+
+      list.querySelectorAll("input[id^='notes-']").forEach(inp => {
+        inp.addEventListener("input", () => {
+          const cid = inp.id.replace("notes-", "");
+          draftNotes[cid] = inp.value;
+        });
+      });
+
+      list.querySelectorAll("button[data-submit]").forEach(btn => {
+        btn.addEventListener("click", async () => {
+          const cid = Number(btn.dataset.submit);
+          const scores = draftScores[cid] || {};
+          for (const cat of appState.categories) {
+            if (!scores[String(cat.id)]) {
+              showToast(`Please rate ${cat.name} (1–5)`);
+              return;
+            }
+          }
+          btn.disabled = true;
+          try {
+            const resp = await fetch("/api/vote", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                cocktail_id: cid,
+                voter_token: voterToken,
+                voter_name: nameInput.value.trim(),
+                scores,
+                notes: draftNotes[cid] || "",
+              }),
+            });
+            const data = await resp.json();
+            if (!resp.ok) {
+              showToast(data.error || "Could not submit vote");
+            } else {
+              myVotes[cid] = {
+                voter_name: nameInput.value.trim(),
+                notes: draftNotes[cid] || "",
+                scores: { ...scores },
+              };
+              showToast("Vote saved!");
+              render();
+            }
+          } catch (e) {
+            showToast("Network error — try again");
+          } finally {
+            btn.disabled = false;
+          }
+        });
+      });
+    }
+
+    async function loadInitial() {
+      const [stateResp, myResp] = await Promise.all([
+        fetch("/api/state"),
+        fetch(`/api/my-votes?voter_token=${encodeURIComponent(voterToken)}`),
+      ]);
+      appState = await stateResp.json();
+      const myData = await myResp.json();
+      myVotes = myData.votes || {};
+      render();
+    }
+
+    function connectSSE() {
+      const es = new EventSource("/api/events");
+      es.addEventListener("state", ev => {
+        appState = JSON.parse(ev.data);
+        render();
+      });
+      es.onerror = () => {
+        es.close();
+        setTimeout(connectSSE, 3000);
+      };
+    }
+
+    loadInitial().then(connectSSE);
+  </script>
+</body>
+</html>
