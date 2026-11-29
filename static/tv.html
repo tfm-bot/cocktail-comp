@@ -11,7 +11,6 @@
   <style>
     body {
       overflow-x: hidden;
-      padding-bottom: 52px;
     }
     body[data-theme="speakeasy"] {
       --bg: #0d0a08;
@@ -175,49 +174,51 @@
       transition: width 0.25s linear;
     }
 
-    /* 5-10 Cocktail Lineup Grid */
+    /* Full Cocktail Lineup Grid */
     .lineup-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
-      gap: 12px;
+      grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+      gap: 16px;
     }
     .lineup-card {
       background: var(--surface);
       border: 1px solid var(--border);
-      border-radius: 14px;
-      padding: 12px 14px;
+      border-radius: 16px;
+      padding: 18px 20px;
       display: flex;
       flex-direction: column;
-      gap: 4px;
-      transition: border-color 0.2s ease, transform 0.2s ease;
-    }
-    .lineup-card.active {
-      border-color: var(--accent-bright);
-      background: var(--surface-2);
-      transform: translateY(-2px);
-      box-shadow: 0 0 20px var(--accent-soft);
+      gap: 6px;
     }
     .lineup-num {
-      font-size: 0.76rem;
+      font-size: 0.8rem;
       font-weight: 800;
       color: var(--accent);
       letter-spacing: 0.08em;
+      display: flex;
+      align-items: center;
+      gap: 8px;
     }
     .lineup-name {
-      font-size: 1.08rem;
+      font-size: 1.3rem;
       font-weight: 800;
       line-height: 1.2;
     }
     .lineup-maker {
-      font-size: 0.86rem;
-      color: var(--muted);
+      font-size: 0.95rem;
+      color: var(--accent-bright);
       font-weight: 600;
+    }
+    .lineup-desc {
+      margin: 4px 0 0;
+      font-size: 0.9rem;
+      color: var(--muted);
+      line-height: 1.4;
     }
     .lineup-votes {
       margin-top: auto;
-      padding-top: 6px;
-      font-size: 0.78rem;
-      color: var(--accent-bright);
+      padding-top: 8px;
+      font-size: 0.82rem;
+      color: var(--muted);
       font-weight: 700;
     }
 
@@ -427,22 +428,11 @@
     </aside>
   </div>
 
-  <div class="ticker-bar">
-    <div class="ticker-label">Live Bar</div>
-    <div class="ticker-track" id="ticker-track">
-      <span>Scan the QR code to rate each cocktail 1–5 and leave a comment!</span>
-    </div>
-  </div>
-
   <div id="toast" class="toast hidden"></div>
 
   <script>
     const WC_COLORS = ["#fbbf24", "#f59e0b", "#34d399", "#fb7185", "#60a5fa", "#f472b6", "#faf6f0"];
-    const SPOTLIGHT_MS = 9000;
     let latestState = null;
-    let spotlightIdx = 0;
-    let spotlightStartedAt = Date.now();
-    let lastTotalVotes = null;
     let lastRevealStep = null;
 
     function escapeHtml(s) {
@@ -506,64 +496,24 @@
       document.getElementById("qr-url-text").textContent = voteUrl;
     }
 
-    function renderTicker(activity) {
-      const track = document.getElementById("ticker-track");
-      if (!activity || !activity.length) {
-        track.innerHTML = `<span>Scan the QR code to rate each cocktail 1–5 and drop a comment!</span><span>Waiting for the first vote...</span>`;
-        return;
-      }
-      const items = activity.map(a => {
-        const notePart = a.notes ? ` — "${escapeHtml(a.notes)}"` : "";
-        return `<span>&#127864; <strong>${escapeHtml(a.voter_name)}</strong> rated <strong>${escapeHtml(a.cocktail_name)}</strong>${notePart}</span>`;
-      }).join("");
-      track.innerHTML = items + items;
-    }
-
     function renderTasting(state) {
       const cocktails = state.cocktails || [];
       if (!cocktails.length) {
         return `<div class="card" style="text-align:center; padding:48px; color:var(--muted); font-size:1.2rem;">Waiting for cocktails to be added in Host Admin...</div>`;
       }
-      if (spotlightIdx >= cocktails.length) spotlightIdx = 0;
-      const hero = cocktails[spotlightIdx];
-      const quotes = (hero.recent_notes || []).slice(0, 3);
-
-      const heroHtml = `
-        <section class="hero-card">
-          <div class="hero-top">
-            <span class="hero-kicker">Now Featuring &middot; #${String(spotlightIdx + 1).padStart(2, "0")} of ${cocktails.length}</span>
-            <span class="pill">${hero.vote_count} ${hero.vote_count === 1 ? "vote" : "votes"}</span>
-          </div>
-          <div class="hero-body">
-            <div>
-              <h2 class="hero-name">${escapeHtml(hero.name)} ${hero.has_alcohol === false ? `<span class="mocktail-badge" style="font-size:0.9rem; padding:4px 12px;">Mocktail</span>` : ""}</h2>
-              <div class="hero-maker">Made by ${escapeHtml(hero.maker)}</div>
-              ${hero.description ? `<p class="hero-desc">${escapeHtml(hero.description)}</p>` : ""}
-            </div>
-            <div class="hero-quotes">
-              <div style="font-size:0.75rem; text-transform:uppercase; letter-spacing:0.08em; color:var(--muted); font-weight:700;">Live Comments</div>
-              ${quotes.length
-                ? quotes.map(q => `<div class="quote-chip">"${escapeHtml(q)}"</div>`).join("")
-                : `<div style="color:var(--muted); font-size:0.92rem;">Be the first to leave a comment!</div>`}
-            </div>
-          </div>
-          <div class="hero-progress" id="hero-progress"></div>
-        </section>
-      `;
-
-      const lineupHtml = `
+      return `
         <section class="lineup-grid">
           ${cocktails.map((c, idx) => `
-            <div class="lineup-card ${idx === spotlightIdx ? "active" : ""}">
+            <div class="lineup-card">
               <div class="lineup-num">#${String(idx + 1).padStart(2, "0")} ${c.has_alcohol === false ? `<span class="mocktail-badge">Mocktail</span>` : ""}</div>
               <div class="lineup-name">${escapeHtml(c.name)}</div>
               <div class="lineup-maker">by ${escapeHtml(c.maker)}</div>
+              ${c.description ? `<p class="lineup-desc">${escapeHtml(c.description)}</p>` : ""}
               <div class="lineup-votes">${c.vote_count} ${c.vote_count === 1 ? "vote" : "votes"}</div>
             </div>
           `).join("")}
         </section>
       `;
-      return heroHtml + lineupHtml;
     }
 
     function renderWordCloud(words) {
@@ -664,16 +614,10 @@
       if (stateJson === lastStateJson) return;
       lastStateJson = stateJson;
       latestState = state;
-      const { settings, total_votes, recent_activity } = state;
+      const { settings, total_votes } = state;
       document.body.dataset.theme = settings.tv_theme || "speakeasy";
       document.getElementById("tv-title").textContent = settings.title;
       document.getElementById("total-votes").textContent = String(total_votes || 0);
-
-      if (lastTotalVotes !== null && total_votes > lastTotalVotes && recent_activity && recent_activity.length) {
-        const latest = recent_activity[0];
-        showToast(`New vote: ${latest.voter_name} rated ${latest.cocktail_name}!`);
-      }
-      lastTotalVotes = total_votes;
 
       const vp = document.getElementById("tv-voting-pill");
       vp.textContent = settings.voting_open ? "Voting Open" : "Voting Closed";
@@ -688,27 +632,10 @@
       lastRevealStep = isReveal ? settings.reveal_step : null;
 
       updateQR(settings.tunnel_url);
-      renderTicker(recent_activity);
       document.getElementById("tv-content").innerHTML = isReveal
         ? renderReveal(state)
         : renderTasting(state);
     }
-
-    // Spotlight rotation + progress bar
-    setInterval(() => {
-      if (!latestState || latestState.settings.tv_mode === "reveal") return;
-      const cocktails = latestState.cocktails || [];
-      if (cocktails.length <= 1) return;
-      const elapsed = Date.now() - spotlightStartedAt;
-      const pct = Math.min(100, (elapsed / SPOTLIGHT_MS) * 100);
-      const bar = document.getElementById("hero-progress");
-      if (bar) bar.style.width = `${pct}%`;
-      if (elapsed >= SPOTLIGHT_MS) {
-        spotlightIdx = (spotlightIdx + 1) % cocktails.length;
-        spotlightStartedAt = Date.now();
-        document.getElementById("tv-content").innerHTML = renderTasting(latestState);
-      }
-    }, 250);
 
     function connectSSE() {
       const es = new EventSource("/api/events");
