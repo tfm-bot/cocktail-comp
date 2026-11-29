@@ -10,7 +10,11 @@ fi
 
 REPO="https://github.com/tfm-bot/cocktail-comp.git"
 INTERVAL="${INTERVAL:-30}"
+PORT="${PORT:-8080}"
+export PORT
+TUNNEL="${TUNNEL:-0}"
 SERVER_PID=""
+TUNNEL_PID=""
 
 if [[ ! -d "$DIR/.git" ]]; then
   git clone "$REPO" "$DIR"
@@ -24,12 +28,24 @@ start_server() {
 }
 
 cleanup() {
+  [[ -n "$TUNNEL_PID" ]] && kill "$TUNNEL_PID" 2>/dev/null || true
   [[ -n "$SERVER_PID" ]] && kill "$SERVER_PID" 2>/dev/null || true
   exit 0
 }
 trap cleanup INT TERM
 
 start_server
+
+if [[ "$TUNNEL" == "1" ]]; then
+  if command -v cloudflared >/dev/null 2>&1; then
+    cloudflared tunnel --url "http://localhost:${PORT}" &
+    TUNNEL_PID=$!
+  else
+    echo "[tunnel] cloudflared not found. Install with: brew install cloudflared"
+  fi
+else
+  echo "[tunnel] To expose over HTTPS, run: cloudflared tunnel --url http://localhost:${PORT}"
+fi
 
 while true; do
   sleep "$INTERVAL"
