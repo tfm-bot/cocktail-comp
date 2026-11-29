@@ -105,6 +105,12 @@ class Database:
                     score INTEGER NOT NULL CHECK(score BETWEEN 1 AND 5),
                     PRIMARY KEY (vote_id, category_id)
                 );
+
+                CREATE TABLE IF NOT EXISTS crowns (
+                    voter_token TEXT PRIMARY KEY,
+                    cocktail_id INTEGER NOT NULL REFERENCES cocktails(id) ON DELETE CASCADE,
+                    updated_at TEXT NOT NULL
+                );
                 """
             )
             cols = {
@@ -277,16 +283,22 @@ class Database:
             note_rows = conn.execute(
                 "SELECT cocktail_id, notes FROM votes WHERE TRIM(notes) != '' ORDER BY updated_at DESC, id DESC"
             ).fetchall()
+            crown_rows = conn.execute(
+                "SELECT cocktail_id, COUNT(*) AS cnt FROM crowns GROUP BY cocktail_id"
+            ).fetchall()
 
         notes_map: Dict[int, List[str]] = {}
         for nr in note_rows:
             notes_map.setdefault(nr["cocktail_id"], []).append(nr["notes"])
+
+        crowns_map: Dict[int, int] = {cr["cocktail_id"]: int(cr["cnt"]) for cr in crown_rows}
 
         out: List[Dict[str, Any]] = []
         for r in rows:
             item = dict(r)
             item["has_alcohol"] = bool(item.get("has_alcohol", 1))
             item["recent_notes"] = notes_map.get(item["id"], [])[:5]
+            item["crown_count"] = crowns_map.get(item["id"], 0)
             out.append(item)
         return out
 
@@ -441,6 +453,41 @@ class Database:
                 }
         return out
 
+    def set_crown(self, voter_token: str, cocktail_id: int) -> Dict[str, Any]:
+        token = voter_token.strip()
+        if not token:
+            raise ValueError("Missing voter_token.")
+        settings = self.get_settings()
+        if not settings["voting_open"]:
+            raise PermissionError("Voting is currently closed.")
+        with self.connect() as conn:
+            exists = conn.execute(
+                "SELECT id FROM cocktails WHERE id = ?", (cocktail_id,)
+            ).fetchone()
+            if not exists:
+                raise KeyError(f"Cocktail {cocktail_id} not found.")
+            conn.execute(
+                """
+                INSERT INTO crowns (voter_token, cocktail_id, updated_at)
+                VALUES (?, ?, ?)
+                ON CONFLICT(voter_token) DO UPDATE SET
+                    cocktail_id = excluded.cocktail_id,
+                    updated_at = excluded.updated_at
+                """,
+                (token, cocktail_id, _now_iso()),
+            )
+        return {"cocktail_id": cocktail_id}
+
+    def get_voter_crown(self, voter_token: str) -> Optional[int]:
+        token = voter_token.strip()
+        if not token:
+            return None
+        with self.connect() as conn:
+            row = conn.execute(
+                "SELECT cocktail_id FROM crowns WHERE voter_token = ?", (token,)
+            ).fetchone()
+        return int(row["cocktail_id"]) if row else None
+
     def get_recent_activity(self, limit: int = 12) -> List[Dict[str, Any]]:
         with self.connect() as conn:
             rows = conn.execute(
@@ -589,7 +636,7 @@ class Database:
             polar = max(multi_vote, key=lambda x: (x["_spread"], x["vote_count"]))
             if polar["_spread"] > 0:
                 superlatives.append({
-                    "award": "Most Polarising",
+                    "award": "Most Divisive",
                     "cocktail_name": polar["name"],
                     "maker": polar["maker"],
                     "detail": f"Score spread ±{polar['_spread']:.2f}",
@@ -600,6 +647,17 @@ class Database:
                 "cocktail_name": pleaser["name"],
                 "maker": pleaser["maker"],
                 "detail": f"Lowest rating: {pleaser['_min_vote']:.2f} / 5",
+            })
+
+        crowned = [item for item in leaderboard if item.get("crown_count", 0) > 0]
+        if crowned:
+            king = max(crowned, key=lambda x: (x["crown_count"], x["overall_average"] or 0.0))
+            n_c = king["crown_count"]
+            superlatives.append({
+                "award": "People's Crown",
+                "cocktail_name": king["name"],
+                "maker": king["maker"],
+                "detail": f"{n_c} {('crown' if n_c == 1 else 'crowns')}",
             })
 
         return {

@@ -164,7 +164,13 @@ def _make_handler(ctx: AppContext):
 
             if path == "/api/my-votes":
                 token = (qs.get("voter_token") or [""])[0]
-                self._send_json(HTTPStatus.OK, {"votes": ctx.db.get_voter_votes(token)})
+                self._send_json(
+                    HTTPStatus.OK,
+                    {
+                        "votes": ctx.db.get_voter_votes(token),
+                        "crown_cocktail_id": ctx.db.get_voter_crown(token),
+                    },
+                )
                 return
 
             if path == "/api/qr.svg":
@@ -224,6 +230,22 @@ def _make_handler(ctx: AppContext):
                         scores=body.get("scores") or {},
                         voter_name=str(body.get("voter_name", "")),
                         notes=str(body.get("notes", "")),
+                    )
+                    ctx.notify_state()
+                    self._send_json(HTTPStatus.OK, res)
+                except PermissionError as exc:
+                    self._send_json(HTTPStatus.FORBIDDEN, {"error": str(exc)})
+                except KeyError as exc:
+                    self._send_json(HTTPStatus.NOT_FOUND, {"error": str(exc)})
+                except (ValueError, TypeError) as exc:
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+                return
+
+            if path == "/api/crown":
+                try:
+                    res = ctx.db.set_crown(
+                        voter_token=str(body.get("voter_token", "")),
+                        cocktail_id=int(body.get("cocktail_id", 0)),
                     )
                     ctx.notify_state()
                     self._send_json(HTTPStatus.OK, res)

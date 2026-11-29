@@ -39,10 +39,39 @@
       font-weight: 700;
       white-space: nowrap;
     }
+    .progress-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 14px;
+      flex-wrap: wrap;
+    }
     .progress-bar {
       font-size: 0.85rem;
       color: var(--muted);
-      margin-bottom: 14px;
+    }
+    .btn-crown {
+      background: var(--surface-2);
+      color: var(--muted);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 6px 12px;
+      font-size: 0.8rem;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: all 0.15s ease;
+    }
+    .btn-crown.active {
+      background: rgba(245, 158, 11, 0.18);
+      color: var(--accent-bright);
+      border-color: var(--accent);
+      box-shadow: 0 0 12px rgba(245, 158, 11, 0.25);
+    }
+    .card.pick-highlight {
+      border-color: var(--accent-bright);
+      box-shadow: 0 0 24px rgba(245, 158, 11, 0.28);
     }
     .footer-links {
       text-align: center;
@@ -101,7 +130,10 @@
       </div>
     </div>
 
-    <div class="progress-bar" id="progress-bar"></div>
+    <div class="progress-row">
+      <div class="progress-bar" id="progress-bar"></div>
+      <button id="try-next-btn" class="btn btn-secondary btn-sm hidden" type="button">🎲 What should I try next?</button>
+    </div>
     <div id="cocktail-list"></div>
 
     <div class="footer-links">
@@ -133,6 +165,7 @@
 
     let appState = null;
     let myVotes = {};
+    let myCrownId = null;
     const draftScores = {};
     const draftNotes = {};
 
@@ -170,12 +203,15 @@
         cocktails.length
           ? `You've rated ${ratedCount} of ${cocktails.length} cocktails`
           : "No cocktails added yet — check back shortly!";
+      const tryNextBtn = document.getElementById("try-next-btn");
+      tryNextBtn.classList.toggle("hidden", cocktails.length === 0);
 
       const list = document.getElementById("cocktail-list");
       list.innerHTML = "";
 
       for (const c of cocktails) {
         const existing = myVotes[c.id];
+        const isCrowned = myCrownId === c.id;
         if (!draftScores[c.id]) {
           draftScores[c.id] = existing ? { ...existing.scores } : {};
         }
@@ -185,6 +221,7 @@
 
         const card = document.createElement("div");
         card.className = "card";
+        card.id = `cocktail-${c.id}`;
 
         const catRowsHtml = categories.map(cat => {
           const val = Number(draftScores[c.id][String(cat.id)] || 0);
@@ -205,7 +242,12 @@
               <h2 class="cocktail-name">${escapeHtml(c.name)} ${c.has_alcohol === false ? `<span class="mocktail-badge">Mocktail</span>` : ""}</h2>
               <div class="cocktail-maker">Made by ${escapeHtml(c.maker)}</div>
             </div>
-            ${existing ? `<span class="voted-badge">&#10003; Rated</span>` : ""}
+            <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap; justify-content:flex-end;">
+              <button type="button" class="btn-crown ${isCrowned ? "active" : ""}" data-crown="${c.id}" ${settings.voting_open ? "" : "disabled"}>
+                ${isCrowned ? "&#128081; My #1" : "&#128081; Crown"}
+              </button>
+              ${existing ? `<span class="voted-badge">&#10003; Rated</span>` : ""}
+            </div>
           </div>
           ${c.description ? `<p class="cocktail-desc">${escapeHtml(c.description)}</p>` : `<div style="height:8px"></div>`}
           <div>${catRowsHtml}</div>
@@ -236,6 +278,33 @@
         inp.addEventListener("input", () => {
           const cid = inp.id.replace("notes-", "");
           draftNotes[cid] = inp.value;
+        });
+      });
+
+      list.querySelectorAll("button[data-crown]").forEach(btn => {
+        btn.addEventListener("click", async () => {
+          const cid = Number(btn.dataset.crown);
+          btn.disabled = true;
+          try {
+            const resp = await fetch("/api/crown", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ cocktail_id: cid, voter_token: voterToken }),
+            });
+            const data = await resp.json();
+            if (!resp.ok) {
+              showToast(data.error || "Could not set crown");
+            } else {
+              myCrownId = cid;
+              const picked = (appState.cocktails || []).find(x => x.id === cid);
+              showToast(`👑 Crowned ${picked ? picked.name : "your #1"}!`);
+              render();
+            }
+          } catch (e) {
+            showToast("Network error — try again");
+          } finally {
+            btn.disabled = false;
+          }
         });
       });
 
@@ -291,8 +360,23 @@
       appState = await stateResp.json();
       const myData = await myResp.json();
       myVotes = myData.votes || {};
+      myCrownId = myData.crown_cocktail_id || null;
       render();
     }
+
+    document.getElementById("try-next-btn").addEventListener("click", () => {
+      if (!appState || !appState.cocktails || !appState.cocktails.length) return;
+      const unrated = appState.cocktails.filter(c => !myVotes[c.id]);
+      const pool = unrated.length ? unrated : appState.cocktails;
+      const pick = pool[Math.floor(Math.random() * pool.length)];
+      const el = document.getElementById(`cocktail-${pick.id}`);
+      if (el) {
+        el.scrollIntoView({ behavior: "smooth", block: "center" });
+        el.classList.add("pick-highlight");
+        setTimeout(() => el.classList.remove("pick-highlight"), 2500);
+      }
+      showToast(unrated.length ? `🎲 Try ${pick.name}!` : `You've rated all of them — revisit ${pick.name}?`);
+    });
 
     function connectSSE() {
       const es = new EventSource("/api/events");

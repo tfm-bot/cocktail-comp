@@ -203,6 +203,16 @@ class CocktailAppTests(unittest.TestCase):
         )
         self.assertEqual(s_bad, 400)
 
+        # Personal crown (one per voter, moves on re-crown)
+        s_c1, _ = self._req("/api/crown", method="POST", body={"cocktail_id": c1["id"], "voter_token": "guest-1"})
+        self.assertEqual(s_c1, 200)
+        s_c2, _ = self._req("/api/crown", method="POST", body={"cocktail_id": c2["id"], "voter_token": "guest-1"})
+        self.assertEqual(s_c2, 200)
+        s_c3, _ = self._req("/api/crown", method="POST", body={"cocktail_id": c2["id"], "voter_token": "guest-2"})
+        self.assertEqual(s_c3, 200)
+        _, my_g1 = self._req("/api/my-votes?voter_token=guest-1")
+        self.assertEqual(my_g1["crown_cocktail_id"], c2["id"])
+
         # 5. Close voting & guest submissions, set neon theme + step 4 reveal
         s_set, updated_settings = self._req(
             "/api/admin/settings",
@@ -242,8 +252,9 @@ class CocktailAppTests(unittest.TestCase):
         cat_win_map = {cw["category_name"]: cw["winners"][0]["name"] for cw in res["category_winners"]}
         self.assertEqual(cat_win_map["Taste"], "Yuzu Spritz")
         awards = {sup["award"]: sup["cocktail_name"] for sup in res["superlatives"]}
-        self.assertEqual(awards["Most Polarising"], "Smoked Negroni")
+        self.assertEqual(awards["Most Divisive"], "Smoked Negroni")
         self.assertEqual(awards["Crowd Pleaser"], "Yuzu Spritz")
+        self.assertEqual(awards["People's Crown"], "Yuzu Spritz")
 
         # Word clouds populated
         negroni = [c for c in res["all_cocktails"] if c["id"] == c1["id"]][0]

@@ -531,7 +531,7 @@
               <div class="lineup-name">${escapeHtml(c.name)}</div>
               <div class="lineup-maker">by ${escapeHtml(c.maker)}</div>
               ${c.description ? `<p class="lineup-desc">${escapeHtml(c.description)}</p>` : ""}
-              <div class="lineup-votes">${c.vote_count} ${c.vote_count === 1 ? "vote" : "votes"}</div>
+              <div class="lineup-votes">${c.vote_count} ${c.vote_count === 1 ? "vote" : "votes"}${c.crown_count ? ` &middot; &#128081; ${c.crown_count}` : ""}</div>
             </div>
           `).join("")}
         </section>
