@@ -77,6 +77,9 @@
       max-width: 1760px;
       margin: 0 auto;
     }
+    .tv-shell.reveal-full {
+      grid-template-columns: 1fr;
+    }
     .tv-main {
       display: flex;
       flex-direction: column;
@@ -670,13 +673,17 @@
 
       const isReveal = settings.tv_mode === "reveal";
       document.getElementById("tv-mode-pill").classList.toggle("hidden", !isReveal);
+      document.querySelector(".tv-shell").classList.toggle("reveal-full", isReveal);
+      document.querySelector(".tv-sidebar").classList.toggle("hidden", isReveal);
 
       if (isReveal && settings.reveal_step === 4 && lastRevealStep !== 4) {
         launchConfetti();
       }
       lastRevealStep = isReveal ? settings.reveal_step : null;
 
-      updateQR(settings.tunnel_url);
+      if (!isReveal) {
+        updateQR(settings.tunnel_url);
+      }
       document.getElementById("tv-content").innerHTML = isReveal
         ? renderReveal(state)
         : renderTasting(state);
