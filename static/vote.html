@@ -73,6 +73,32 @@
       border-color: var(--accent-bright);
       box-shadow: 0 0 24px rgba(245, 158, 11, 0.28);
     }
+    .card.vote-saved {
+      border-color: var(--green);
+      box-shadow: 0 0 24px rgba(52, 211, 153, 0.28);
+    }
+    .btn-saved {
+      background: var(--green) !important;
+      color: #06281c !important;
+    }
+    .card-feedback {
+      margin-top: 10px;
+      padding: 8px 12px;
+      border-radius: 10px;
+      font-size: 0.85rem;
+      font-weight: 700;
+      text-align: center;
+    }
+    .card-feedback.ok {
+      background: rgba(52, 211, 153, 0.14);
+      color: var(--green);
+      border: 1px solid rgba(52, 211, 153, 0.35);
+    }
+    .card-feedback.err {
+      background: rgba(251, 113, 133, 0.14);
+      color: #fda4af;
+      border: 1px solid rgba(251, 113, 133, 0.4);
+    }
     .footer-links {
       text-align: center;
       margin-top: 28px;
@@ -166,8 +192,31 @@
     let appState = null;
     let myVotes = {};
     let myCrownId = null;
+    let justSavedId = null;
+    let justSavedTimer = null;
+    const cardFeedback = {};
+    const cardFeedbackTimers = {};
     const draftScores = {};
     const draftNotes = {};
+
+    function setCardFeedback(cid, type, msg) {
+      cardFeedback[cid] = { type, msg };
+      clearTimeout(cardFeedbackTimers[cid]);
+      cardFeedbackTimers[cid] = setTimeout(() => {
+        delete cardFeedback[cid];
+        render();
+      }, 4000);
+      render();
+    }
+
+    async function parseJsonSafe(resp) {
+      const text = await resp.text();
+      try {
+        return text ? JSON.parse(text) : {};
+      } catch {
+        return {};
+      }
+    }
 
     function showToast(msg) {
       const el = document.getElementById("toast");
@@ -220,7 +269,8 @@
         }
 
         const card = document.createElement("div");
-        card.className = "card";
+        const isJustSaved = justSavedId === c.id;
+        card.className = `card${isJustSaved ? " vote-saved" : ""}`;
         card.id = `cocktail-${c.id}`;
 
         const catRowsHtml = categories.map(cat => {
@@ -255,9 +305,10 @@
             <label for="notes-${c.id}">Comments (for the word cloud)</label>
             <input id="notes-${c.id}" type="text" maxlength="120" placeholder="e.g. smoky, citrusy, dangerous..." value="${escapeHtml(draftNotes[c.id])}" ${settings.voting_open ? "" : "disabled"} />
           </div>
+          ${cardFeedback[c.id] ? `<div class="card-feedback ${cardFeedback[c.id].type}">${escapeHtml(cardFeedback[c.id].msg)}</div>` : ""}
           <div style="margin-top: 12px;">
-            <button type="button" class="btn btn-primary" style="width:100%" data-submit="${c.id}" ${settings.voting_open ? "" : "disabled"}>
-              ${existing ? "Update Vote" : "Submit Vote"}
+            <button type="button" class="btn btn-primary${isJustSaved ? " btn-saved" : ""}" style="width:100%" data-submit="${c.id}" ${settings.voting_open ? "" : "disabled"}>
+              ${isJustSaved ? "&#10003; Vote Accepted!" : existing ? "Update Vote" : "Submit Vote"}
             </button>
           </div>
         `;
@@ -291,17 +342,21 @@
               headers: { "Content-Type": "application/json" },
               body: JSON.stringify({ cocktail_id: cid, voter_token: voterToken }),
             });
-            const data = await resp.json();
+            const data = await parseJsonSafe(resp);
             if (!resp.ok) {
-              showToast(data.error || "Could not set crown");
+              const errMsg = data.error || `Could not set crown (HTTP ${resp.status})`;
+              showToast(errMsg);
+              setCardFeedback(cid, "err", errMsg);
             } else {
               myCrownId = cid;
               const picked = (appState.cocktails || []).find(x => x.id === cid);
               showToast(`👑 Crowned ${picked ? picked.name : "your #1"}!`);
-              render();
+              setCardFeedback(cid, "ok", "👑 Crowned as your #1!");
             }
           } catch (e) {
-            showToast("Network error — try again");
+            const errMsg = "Network error — check connection and try again";
+            showToast(errMsg);
+            setCardFeedback(cid, "err", errMsg);
           } finally {
             btn.disabled = false;
           }
@@ -314,7 +369,9 @@
           const scores = draftScores[cid] || {};
           for (const cat of appState.categories) {
             if (!scores[String(cat.id)]) {
-              showToast(`Please rate ${cat.name} (1–5)`);
+              const msg = `Please rate ${cat.name} (1–5)`;
+              showToast(msg);
+              setCardFeedback(cid, "err", msg);
               return;
             }
           }
@@ -331,20 +388,31 @@
                 notes: draftNotes[cid] || "",
               }),
             });
-            const data = await resp.json();
+            const data = await parseJsonSafe(resp);
             if (!resp.ok) {
-              showToast(data.error || "Could not submit vote");
+              const errMsg = data.error || `Could not submit vote (HTTP ${resp.status})`;
+              showToast(errMsg);
+              setCardFeedback(cid, "err", errMsg);
             } else {
               myVotes[cid] = {
                 voter_name: nameInput.value.trim(),
                 notes: draftNotes[cid] || "",
                 scores: { ...scores },
               };
-              showToast("Vote saved!");
-              render();
+              justSavedId = cid;
+              clearTimeout(justSavedTimer);
+              justSavedTimer = setTimeout(() => {
+                justSavedId = null;
+                render();
+              }, 3000);
+              const picked = (appState.cocktails || []).find(x => x.id === cid);
+              showToast(`✓ Vote accepted for ${picked ? picked.name : "cocktail"}!`);
+              setCardFeedback(cid, "ok", "✓ Vote accepted!");
             }
           } catch (e) {
-            showToast("Network error — try again");
+            const errMsg = "Network error — check connection and try again";
+            showToast(errMsg);
+            setCardFeedback(cid, "err", errMsg);
           } finally {
             btn.disabled = false;
           }
