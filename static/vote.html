@@ -399,6 +399,8 @@
                 notes: draftNotes[cid] || "",
                 scores: { ...scores },
               };
+              delete cardFeedback[cid];
+              clearTimeout(cardFeedbackTimers[cid]);
               justSavedId = cid;
               clearTimeout(justSavedTimer);
               justSavedTimer = setTimeout(() => {
@@ -407,7 +409,7 @@
               }, 3000);
               const picked = (appState.cocktails || []).find(x => x.id === cid);
               showToast(`✓ Vote accepted for ${picked ? picked.name : "cocktail"}!`);
-              setCardFeedback(cid, "ok", "✓ Vote accepted!");
+              render();
             }
           } catch (e) {
             const errMsg = "Network error — check connection and try again";
