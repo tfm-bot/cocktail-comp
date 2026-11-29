@@ -246,6 +246,7 @@ class CocktailAppTests(unittest.TestCase):
 
         # 6. Public state now includes results + recent_activity + superlatives
         _, final_state = self._req("/api/state")
+        self.assertEqual(final_state["total_voters"], 2)
         self.assertGreaterEqual(len(final_state["recent_activity"]), 4)
         res = final_state["results"]
         self.assertEqual(res["overall_winners"][0]["name"], "Yuzu Spritz")

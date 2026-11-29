@@ -673,11 +673,24 @@ class Database:
         categories = self.list_categories()
         cocktails = self.list_cocktails()
         total_votes = sum(c["vote_count"] for c in cocktails)
+        with self.connect() as conn:
+            total_voters = int(
+                conn.execute(
+                    """
+                    SELECT COUNT(DISTINCT voter_token) AS cnt FROM (
+                        SELECT voter_token FROM votes
+                        UNION
+                        SELECT voter_token FROM crowns
+                    )
+                    """
+                ).fetchone()["cnt"]
+            )
         state: Dict[str, Any] = {
             "settings": settings,
             "categories": categories,
             "cocktails": cocktails,
             "total_votes": total_votes,
+            "total_voters": total_voters,
             "recent_activity": self.get_recent_activity(),
         }
         if include_results or settings["tv_mode"] == "reveal":

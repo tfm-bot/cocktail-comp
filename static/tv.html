@@ -440,9 +440,15 @@
       <div style="font-size: 1.1rem; font-weight: 800;">Scan to Vote</div>
       <div class="qr-box"><img id="qr-img" alt="QR code to vote" /></div>
       <div class="qr-url" id="qr-url-text"></div>
-      <div style="width: 100%; border-top: 1px solid var(--border); padding-top: 12px;">
-        <div class="stat-big" id="total-votes">0</div>
-        <div style="font-size: 0.82rem; color: var(--muted); margin-top: 4px;">Votes Cast</div>
+      <div style="width: 100%; border-top: 1px solid var(--border); padding-top: 12px; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; text-align: center;">
+        <div>
+          <div class="stat-big" id="total-votes">0</div>
+          <div style="font-size: 0.82rem; color: var(--muted); margin-top: 4px;">Votes Cast</div>
+        </div>
+        <div>
+          <div class="stat-big" id="total-voters">0</div>
+          <div style="font-size: 0.82rem; color: var(--muted); margin-top: 4px;">Voters</div>
+        </div>
       </div>
     </aside>
   </div>
@@ -636,10 +642,11 @@
       if (stateJson === lastStateJson) return;
       lastStateJson = stateJson;
       latestState = state;
-      const { settings, total_votes, recent_activity } = state;
+      const { settings, total_votes, total_voters, recent_activity } = state;
       document.body.dataset.theme = settings.tv_theme || "speakeasy";
       document.getElementById("tv-title").textContent = settings.title;
       document.getElementById("total-votes").textContent = String(total_votes || 0);
+      document.getElementById("total-voters").textContent = String(total_voters || 0);
 
       const latest = recent_activity && recent_activity.length ? recent_activity[0] : null;
       const activityKey = latest ? `${latest.id}:${latest.updated_at}` : "";
