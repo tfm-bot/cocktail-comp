@@ -438,6 +438,10 @@
       }
     });
 
+    document.getElementById("pin-input").addEventListener("keydown", (e) => {
+      if (e.key === "Enter") document.getElementById("pin-btn").click();
+    });
+
     document.getElementById("save-title-btn").addEventListener("click", async () => {
       try {
         await api("/api/admin/settings", { method: "PATCH", body: { title: document.getElementById("set-title").value } });

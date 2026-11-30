@@ -239,7 +239,10 @@
       document.getElementById("guest-add-wrap").classList.toggle("hidden", !settings.guest_submissions);
 
       const pill = document.getElementById("status-pill");
-      if (settings.voting_open) {
+      if (settings.tv_mode === "reveal") {
+        pill.textContent = "Results Live on TV";
+        pill.className = "pill reveal";
+      } else if (settings.voting_open) {
         pill.textContent = "Voting Open";
         pill.className = "pill open";
       } else {
