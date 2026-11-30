@@ -40,6 +40,71 @@
       color: #16100a;
       border-color: var(--accent-bright);
     }
+    .flow-list {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .flow-stage {
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      border-radius: 14px;
+      padding: 12px 14px;
+      transition: border-color 0.15s ease, background 0.15s ease;
+    }
+    .flow-stage.clickable {
+      cursor: pointer;
+    }
+    .flow-stage.clickable:hover {
+      border-color: rgba(251, 191, 36, 0.4);
+    }
+    .flow-stage.active {
+      border-color: var(--accent-bright);
+      background: rgba(245, 158, 11, 0.1);
+    }
+    .flow-stage-head {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .flow-num {
+      width: 28px;
+      height: 28px;
+      border-radius: 999px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 800;
+      font-size: 0.85rem;
+      background: rgba(255, 255, 255, 0.08);
+      color: var(--muted);
+      flex-shrink: 0;
+    }
+    .flow-stage.active .flow-num {
+      background: var(--accent);
+      color: #16100a;
+    }
+    .flow-stage.done .flow-num {
+      background: rgba(52, 211, 153, 0.18);
+      color: var(--green);
+    }
+    .flow-title {
+      font-weight: 800;
+      font-size: 0.98rem;
+    }
+    .flow-desc {
+      font-size: 0.82rem;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+    .flow-substeps {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 12px;
+      padding-top: 10px;
+      border-top: 1px solid var(--border);
+    }
   </style>
 </head>
 <body>
@@ -63,7 +128,55 @@
 
     <div id="admin-panel" class="hidden">
       <div class="card">
-        <h2 style="margin:0 0 12px;">Competition &amp; TV Controls</h2>
+        <div class="row" style="justify-content:space-between; margin-bottom:12px;">
+          <h2 style="margin:0;">State of the Night</h2>
+          <span class="pill" id="night-state-pill">Loading...</span>
+        </div>
+        <div class="flow-list">
+          <div class="flow-stage clickable" id="stage-1" data-stage="1">
+            <div class="flow-stage-head">
+              <span class="flow-num">1</span>
+              <div style="flex:1;">
+                <div class="flow-title">Drinks and votes are flowing</div>
+                <div class="flow-desc">Voting is open. TV shows Tasting Spotlight.</div>
+              </div>
+              <span class="pill open hidden" id="stage-1-badge">Now</span>
+            </div>
+          </div>
+          <div class="flow-stage clickable" id="stage-2" data-stage="2">
+            <div class="flow-stage-head">
+              <span class="flow-num">2</span>
+              <div style="flex:1;">
+                <div class="flow-title">Voting closed</div>
+                <div class="flow-desc">Voting is locked. TV stays on Tasting Spotlight before the reveal.</div>
+              </div>
+              <span class="pill closed hidden" id="stage-2-badge">Now</span>
+            </div>
+          </div>
+          <div class="flow-stage clickable" id="stage-3" data-stage="3">
+            <div class="flow-stage-head">
+              <span class="flow-num">3</span>
+              <div style="flex:1;">
+                <div class="flow-title">Results announced</div>
+                <div class="flow-desc">Voting is closed. TV switches to the Drumroll Reveal.</div>
+              </div>
+              <span class="pill reveal hidden" id="stage-3-badge">Now</span>
+            </div>
+            <div class="flow-substeps" id="reveal-steps-box">
+              <button class="btn btn-secondary btn-sm step-btn" data-step="1" type="button">3a. Categories &amp; Awards</button>
+              <button class="btn btn-secondary btn-sm step-btn" data-step="2" type="button">3b. + 3rd Place</button>
+              <button class="btn btn-secondary btn-sm step-btn" data-step="3" type="button">3c. + 2nd Place</button>
+              <button class="btn btn-secondary btn-sm step-btn" data-step="4" type="button">3d. Champion + Word Clouds</button>
+            </div>
+          </div>
+        </div>
+        <div class="row" style="margin-top:14px;">
+          <button id="next-stage-btn" class="btn btn-primary" type="button" style="flex:1;">Next Stage</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2 style="margin:0 0 12px;">Competition &amp; TV Settings</h2>
         <div class="field">
           <label for="set-title">Event Title</label>
           <div class="row">
@@ -89,20 +202,8 @@
           </div>
         </div>
         <div class="row" style="margin-top:14px;">
-          <button id="toggle-voting-btn" class="btn btn-primary" type="button">Toggle Voting</button>
           <button id="toggle-submissions-btn" class="btn btn-secondary" type="button">Lock Guest Entries</button>
-          <button id="toggle-tv-btn" class="btn btn-secondary" type="button">Switch TV Mode</button>
           <button id="reset-votes-btn" class="btn btn-danger btn-sm" type="button" style="margin-left:auto;">Reset All Votes</button>
-        </div>
-
-        <div id="reveal-steps-box" class="hidden" style="margin-top:14px; padding-top:14px; border-top:1px solid var(--border);">
-          <label>Drumroll Reveal Stage</label>
-          <div class="row">
-            <button class="btn btn-secondary btn-sm step-btn" data-step="1" type="button">1. Categories &amp; Awards</button>
-            <button class="btn btn-secondary btn-sm step-btn" data-step="2" type="button">2. + 3rd Place</button>
-            <button class="btn btn-secondary btn-sm step-btn" data-step="3" type="button">3. + 2nd Place</button>
-            <button class="btn btn-secondary btn-sm step-btn" data-step="4" type="button">4. Champion + Word Clouds</button>
-          </div>
         </div>
       </div>
 
@@ -193,22 +294,55 @@
       document.getElementById("set-theme").value = settings.tv_theme || "speakeasy";
       document.getElementById("set-tunnel").value = settings.tunnel_url || "";
 
-      const voteBtn = document.getElementById("toggle-voting-btn");
-      voteBtn.textContent = settings.voting_open ? "Close Voting" : "Reopen Voting";
-
       const subBtn = document.getElementById("toggle-submissions-btn");
       subBtn.textContent = settings.guest_submissions ? "Lock Guest Entries" : "Allow Guest Entries";
 
       const isReveal = settings.tv_mode === "reveal";
-      document.getElementById("toggle-tv-btn").textContent = isReveal
-        ? "TV: Results Reveal (Back to Tasting)"
-        : "TV: Tasting Spotlight (Start Reveal)";
+      const currentStage = isReveal ? 3 : (settings.voting_open ? 1 : 2);
+      const step = settings.reveal_step || 1;
+      const stepLabels = {
+        1: "3a. Categories & Awards",
+        2: "3b. + 3rd Place",
+        3: "3c. + 2nd Place",
+        4: "3d. Champion + Word Clouds",
+      };
+
+      const nightPill = document.getElementById("night-state-pill");
+      if (currentStage === 1) {
+        nightPill.textContent = "1. Drinks & Votes Flowing";
+        nightPill.className = "pill open";
+      } else if (currentStage === 2) {
+        nightPill.textContent = "2. Voting Closed";
+        nightPill.className = "pill closed";
+      } else {
+        nightPill.textContent = `Results: ${stepLabels[step] || "Reveal"}`;
+        nightPill.className = "pill reveal";
+      }
+
+      [1, 2, 3].forEach(n => {
+        const el = document.getElementById(`stage-${n}`);
+        el.classList.toggle("active", currentStage === n);
+        el.classList.toggle("done", currentStage > n);
+        document.getElementById(`stage-${n}-badge`).classList.toggle("hidden", currentStage !== n);
+      });
 
       const stepsBox = document.getElementById("reveal-steps-box");
-      stepsBox.classList.toggle("hidden", !isReveal);
       stepsBox.querySelectorAll(".step-btn").forEach(btn => {
-        btn.classList.toggle("active", Number(btn.dataset.step) === settings.reveal_step);
+        btn.classList.toggle("active", isReveal && Number(btn.dataset.step) === step);
       });
+
+      const nextBtn = document.getElementById("next-stage-btn");
+      nextBtn.disabled = false;
+      if (currentStage === 1) {
+        nextBtn.textContent = "Next: 2. Close Voting →";
+      } else if (currentStage === 2) {
+        nextBtn.textContent = "Next: 3a. Announce Categories & Awards →";
+      } else if (step < 4) {
+        nextBtn.textContent = `Next: ${stepLabels[step + 1]} →`;
+      } else {
+        nextBtn.textContent = "All Results Announced ✓";
+        nextBtn.disabled = true;
+      }
 
       const catList = document.getElementById("cat-list");
       catList.innerHTML = categories.map(cat => `
@@ -328,11 +462,46 @@
       } catch (e) { showToast(e.message); }
     });
 
-    document.getElementById("toggle-voting-btn").addEventListener("click", async () => {
+    async function setNightState(patch) {
       try {
-        await api("/api/admin/settings", { method: "PATCH", body: { voting_open: !state.settings.voting_open } });
+        await api("/api/admin/settings", { method: "PATCH", body: patch });
         await refresh();
       } catch (e) { showToast(e.message); }
+    }
+
+    document.getElementById("stage-1").addEventListener("click", () => {
+      setNightState({ voting_open: true, tv_mode: "tasting" });
+    });
+
+    document.getElementById("stage-2").addEventListener("click", () => {
+      setNightState({ voting_open: false, tv_mode: "tasting" });
+    });
+
+    document.getElementById("stage-3").addEventListener("click", () => {
+      if (state && state.settings.tv_mode === "reveal") return;
+      setNightState({ voting_open: false, tv_mode: "reveal", reveal_step: 1 });
+    });
+
+    document.querySelectorAll(".step-btn").forEach(btn => {
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        setNightState({ voting_open: false, tv_mode: "reveal", reveal_step: Number(btn.dataset.step) });
+      });
+    });
+
+    document.getElementById("next-stage-btn").addEventListener("click", () => {
+      if (!state) return;
+      const { settings } = state;
+      if (settings.tv_mode !== "reveal") {
+        if (settings.voting_open) {
+          setNightState({ voting_open: false, tv_mode: "tasting" });
+        } else {
+          setNightState({ voting_open: false, tv_mode: "reveal", reveal_step: 1 });
+        }
+      } else {
+        const nextStep = Math.min(4, (settings.reveal_step || 1) + 1);
+        setNightState({ voting_open: false, tv_mode: "reveal", reveal_step: nextStep });
+      }
     });
 
     document.getElementById("toggle-submissions-btn").addEventListener("click", async () => {
@@ -340,24 +509,6 @@
         await api("/api/admin/settings", { method: "PATCH", body: { guest_submissions: !state.settings.guest_submissions } });
         await refresh();
       } catch (e) { showToast(e.message); }
-    });
-
-    document.getElementById("toggle-tv-btn").addEventListener("click", async () => {
-      const next = state.settings.tv_mode === "reveal" ? "tasting" : "reveal";
-      const patch = next === "reveal" ? { tv_mode: "reveal", reveal_step: 1 } : { tv_mode: "tasting" };
-      try {
-        await api("/api/admin/settings", { method: "PATCH", body: patch });
-        await refresh();
-      } catch (e) { showToast(e.message); }
-    });
-
-    document.querySelectorAll(".step-btn").forEach(btn => {
-      btn.addEventListener("click", async () => {
-        try {
-          await api("/api/admin/settings", { method: "PATCH", body: { reveal_step: Number(btn.dataset.step) } });
-          await refresh();
-        } catch (e) { showToast(e.message); }
-      });
     });
 
     document.getElementById("reset-votes-btn").addEventListener("click", async () => {
