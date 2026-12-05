@@ -59,8 +59,20 @@ class CocktailAppTests(unittest.TestCase):
             return e.code, json.loads(e.read().decode("utf-8"))
 
     def test_qr_generation(self) -> None:
+        from qr import _format_bits
+
         matrix = make_qr_matrix("https://example-party.trycloudflare.com/vote")
-        self.assertGreaterEqual(len(matrix), 21)
+        size = len(matrix)
+        self.assertGreaterEqual(size, 21)
+        # Dark module must remain 1
+        self.assertEqual(matrix[size - 8][8], 1)
+        # Format info copies must match each other and a valid ECC-L format word (MSB->LSB)
+        copy1 = [matrix[8][c] for c in (0, 1, 2, 3, 4, 5, 7, 8)] + [matrix[r][8] for r in (7, 5, 4, 3, 2, 1, 0)]
+        copy2 = [matrix[size - 1 - k][8] for k in range(7)] + [matrix[8][size - 8 + k] for k in range(8)]
+        self.assertEqual(copy1, copy2)
+        val = sum(bit << (14 - i) for i, bit in enumerate(copy1))
+        self.assertIn(val, [_format_bits(m) for m in range(8)])
+
         status, svg = self._req("/api/qr.svg?url=https://example.com/vote")
         self.assertEqual(status, 200)
         self.assertIn("<svg", svg)

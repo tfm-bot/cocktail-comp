@@ -269,22 +269,19 @@ def _build_matrix(version: int, align_centers: List[int], codewords: List[int]) 
 def _apply_format(grid: List[List[int]], mask: int) -> None:
     size = len(grid)
     fb = _format_bits(mask)
-    for i in range(15):
-        bit = (fb >> i) & 1
-        # Vertical + horizontal top-left
-        if i < 6:
-            grid[8][i] = bit
-        elif i < 8:
-            grid[8][i + 1] = bit
-        else:
-            grid[8][size - 15 + i] = bit
-
-        if i < 8:
-            grid[size - 1 - i][8] = bit
-        elif i < 9:
-            grid[15 - i][8] = bit
-        else:
-            grid[14 - i][8] = bit
+    # Bit 14 (MSB) down to Bit 0 (LSB) per ISO/IEC 18004
+    copy1 = (
+        [(8, c) for c in (0, 1, 2, 3, 4, 5, 7, 8)]
+        + [(r, 8) for r in (7, 5, 4, 3, 2, 1, 0)]
+    )
+    copy2 = (
+        [(size - 1 - k, 8) for k in range(7)]
+        + [(8, size - 8 + k) for k in range(8)]
+    )
+    for idx, ((r1, c1), (r2, c2)) in enumerate(zip(copy1, copy2)):
+        bit = (fb >> (14 - idx)) & 1
+        grid[r1][c1] = bit
+        grid[r2][c2] = bit
 
 
 def _penalty(grid: List[List[int]]) -> int:
@@ -330,7 +327,7 @@ def make_qr_matrix(text: str) -> List[List[int]]:
     return _build_matrix(ver, align, codewords)
 
 
-def make_qr_svg(text: str, fg: str = "#14110f", bg: str = "#ffffff", quiet: int = 2) -> str:
+def make_qr_svg(text: str, fg: str = "#14110f", bg: str = "#ffffff", quiet: int = 4) -> str:
     matrix = make_qr_matrix(text)
     size = len(matrix)
     total = size + quiet * 2
