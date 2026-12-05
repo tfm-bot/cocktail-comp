@@ -246,6 +246,7 @@ def _make_handler(ctx: AppContext):
                     res = ctx.db.set_crown(
                         voter_token=str(body.get("voter_token", "")),
                         cocktail_id=int(body.get("cocktail_id", 0)),
+                        voter_name=str(body.get("voter_name", "")),
                     )
                     ctx.notify_state()
                     self._send_json(HTTPStatus.OK, res)

@@ -223,8 +223,8 @@
           <input id="c-name" type="text" placeholder="e.g. Smoked Maple Negroni" />
         </div>
         <div class="field">
-          <label for="c-maker">Made By</label>
-          <input id="c-maker" type="text" placeholder="e.g. Sam" />
+          <label for="c-maker">Made By (required)</label>
+          <input id="c-maker" type="text" placeholder="e.g. Sam" required />
         </div>
         <div class="field">
           <label for="c-desc">Ingredients / Short Description</label>
@@ -543,6 +543,10 @@
     document.getElementById("add-cocktail-btn").addEventListener("click", async () => {
       const name = document.getElementById("c-name").value;
       const maker = document.getElementById("c-maker").value;
+      if (!name.trim() || !maker.trim()) {
+        showToast("Please enter cocktail name and maker");
+        return;
+      }
       const description = document.getElementById("c-desc").value;
       const has_alcohol = document.getElementById("c-alcohol").checked;
       try {

@@ -203,6 +203,37 @@ class CocktailAppTests(unittest.TestCase):
         )
         self.assertEqual(s, 200)
 
+        # Missing voter_name rejected
+        s_noname, _ = self._req(
+            "/api/vote",
+            method="POST",
+            body={
+                "cocktail_id": c2["id"],
+                "voter_token": "guest-3",
+                "scores": {str(cat_ids[0]): 4, str(cat_ids[1]): 5, str(cat_ids[2]): 4, str(cat_ids[3]): 5},
+            },
+        )
+        self.assertEqual(s_noname, 400)
+
+        # Voting or crowning your own cocktail is forbidden (case-insensitive)
+        s_self_vote, _ = self._req(
+            "/api/vote",
+            method="POST",
+            body={
+                "cocktail_id": c1["id"],
+                "voter_token": "maker-sam",
+                "voter_name": " sam ",
+                "scores": {str(cat_ids[0]): 5, str(cat_ids[1]): 5, str(cat_ids[2]): 5, str(cat_ids[3]): 5},
+            },
+        )
+        self.assertEqual(s_self_vote, 403)
+        s_self_crown, _ = self._req(
+            "/api/crown",
+            method="POST",
+            body={"cocktail_id": c1["id"], "voter_token": "maker-sam", "voter_name": "Sam"},
+        )
+        self.assertEqual(s_self_crown, 403)
+
         # Out-of-bounds score rejected
         s_bad, _ = self._req(
             "/api/vote",
@@ -210,17 +241,18 @@ class CocktailAppTests(unittest.TestCase):
             body={
                 "cocktail_id": c2["id"],
                 "voter_token": "guest-3",
+                "voter_name": "Taylor",
                 "scores": {str(cat_ids[0]): 6, str(cat_ids[1]): 5, str(cat_ids[2]): 4, str(cat_ids[3]): 5},
             },
         )
         self.assertEqual(s_bad, 400)
 
         # Personal crown (one per voter, moves on re-crown)
-        s_c1, _ = self._req("/api/crown", method="POST", body={"cocktail_id": c1["id"], "voter_token": "guest-1"})
+        s_c1, _ = self._req("/api/crown", method="POST", body={"cocktail_id": c1["id"], "voter_token": "guest-1", "voter_name": "Alex"})
         self.assertEqual(s_c1, 200)
-        s_c2, _ = self._req("/api/crown", method="POST", body={"cocktail_id": c2["id"], "voter_token": "guest-1"})
+        s_c2, _ = self._req("/api/crown", method="POST", body={"cocktail_id": c2["id"], "voter_token": "guest-1", "voter_name": "Alex"})
         self.assertEqual(s_c2, 200)
-        s_c3, _ = self._req("/api/crown", method="POST", body={"cocktail_id": c2["id"], "voter_token": "guest-2"})
+        s_c3, _ = self._req("/api/crown", method="POST", body={"cocktail_id": c2["id"], "voter_token": "guest-2", "voter_name": "Morgan"})
         self.assertEqual(s_c3, 200)
         _, my_g1 = self._req("/api/my-votes?voter_token=guest-1")
         self.assertEqual(my_g1["crown_cocktail_id"], c2["id"])
@@ -251,6 +283,7 @@ class CocktailAppTests(unittest.TestCase):
             body={
                 "cocktail_id": c1["id"],
                 "voter_token": "guest-3",
+                "voter_name": "Taylor",
                 "scores": {str(cid): 4 for cid in cat_ids},
             },
         )

@@ -378,6 +378,10 @@ class Database:
         if not token:
             raise ValueError("Missing voter_token.")
 
+        clean_voter_name = voter_name.strip()
+        if not clean_voter_name:
+            raise ValueError("Your name is required to vote.")
+
         settings = self.get_settings()
         if not settings["voting_open"]:
             raise PermissionError("Voting is currently closed.")
@@ -398,11 +402,13 @@ class Database:
             normalized_scores[cid] = val
 
         with self.connect() as conn:
-            exists = conn.execute(
-                "SELECT id FROM cocktails WHERE id = ?", (cocktail_id,)
+            cocktail = conn.execute(
+                "SELECT id, maker FROM cocktails WHERE id = ?", (cocktail_id,)
             ).fetchone()
-            if not exists:
+            if not cocktail:
                 raise KeyError(f"Cocktail {cocktail_id} not found.")
+            if cocktail["maker"].strip().casefold() == clean_voter_name.casefold():
+                raise PermissionError("You cannot vote for your own cocktail.")
 
             now = _now_iso()
             conn.execute(
@@ -414,7 +420,7 @@ class Database:
                     notes = excluded.notes,
                     updated_at = excluded.updated_at
                 """,
-                (cocktail_id, token, voter_name.strip(), notes.strip(), now),
+                (cocktail_id, token, clean_voter_name, notes.strip(), now),
             )
             vote_id = conn.execute(
                 "SELECT id FROM votes WHERE cocktail_id = ? AND voter_token = ?",
@@ -453,19 +459,24 @@ class Database:
                 }
         return out
 
-    def set_crown(self, voter_token: str, cocktail_id: int) -> Dict[str, Any]:
+    def set_crown(self, voter_token: str, cocktail_id: int, voter_name: str = "") -> Dict[str, Any]:
         token = voter_token.strip()
         if not token:
             raise ValueError("Missing voter_token.")
+        clean_voter_name = voter_name.strip()
+        if not clean_voter_name:
+            raise ValueError("Your name is required to vote.")
         settings = self.get_settings()
         if not settings["voting_open"]:
             raise PermissionError("Voting is currently closed.")
         with self.connect() as conn:
-            exists = conn.execute(
-                "SELECT id FROM cocktails WHERE id = ?", (cocktail_id,)
+            cocktail = conn.execute(
+                "SELECT id, maker FROM cocktails WHERE id = ?", (cocktail_id,)
             ).fetchone()
-            if not exists:
+            if not cocktail:
                 raise KeyError(f"Cocktail {cocktail_id} not found.")
+            if cocktail["maker"].strip().casefold() == clean_voter_name.casefold():
+                raise PermissionError("You cannot crown your own cocktail.")
             conn.execute(
                 """
                 INSERT INTO crowns (voter_token, cocktail_id, updated_at)
