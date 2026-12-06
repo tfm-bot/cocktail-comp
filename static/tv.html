@@ -214,6 +214,34 @@
     .lineup-grid.compact .lineup-votes {
       padding-top: 2px;
     }
+    .lineup-grid.dense {
+      grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+      gap: 8px;
+    }
+    .lineup-grid.dense .lineup-card {
+      padding: 8px 12px;
+      border-radius: 12px;
+      gap: 1px;
+    }
+    .lineup-grid.dense .lineup-num {
+      font-size: 0.72rem;
+    }
+    .lineup-grid.dense .lineup-name {
+      font-size: 1.08rem;
+      line-height: 1.15;
+    }
+    .lineup-grid.dense .lineup-maker {
+      font-size: 0.85rem;
+    }
+    .lineup-grid.dense .lineup-desc {
+      font-size: 0.78rem;
+      line-height: 1.2;
+      -webkit-line-clamp: 2;
+    }
+    .lineup-grid.dense .lineup-votes {
+      font-size: 0.74rem;
+      padding-top: 2px;
+    }
     .lineup-card.just-voted {
       border-color: var(--accent-bright);
       background: var(--surface-2);
@@ -540,13 +568,26 @@
       }
     }
 
+    function sortByScore(items) {
+      return [...(items || [])].sort((a, b) => {
+        const sa = a.overall_average ?? -1;
+        const sb = b.overall_average ?? -1;
+        if (sb !== sa) return sb - sa;
+        if ((b.vote_count || 0) !== (a.vote_count || 0)) return (b.vote_count || 0) - (a.vote_count || 0);
+        return (a.id || 0) - (b.id || 0);
+      });
+    }
+
     function renderTasting(state) {
-      const cocktails = state.cocktails || [];
+      const cocktails = sortByScore(state.cocktails);
       if (!cocktails.length) {
         return `<div class="card" style="text-align:center; padding:48px; color:var(--muted); font-size:1.2rem;">Waiting for cocktails to be added in Host Admin...</div>`;
       }
+      const gridClasses = ["lineup-grid"];
+      if (cocktails.length > 8) gridClasses.push("compact");
+      if (cocktails.length > 12) gridClasses.push("dense");
       return `
-        <section class="lineup-grid${cocktails.length > 8 ? " compact" : ""}">
+        <section class="${gridClasses.join(" ")}">
           ${cocktails.map((c, idx) => `
             <div class="lineup-card ${flashCocktailName === c.name ? "just-voted" : ""}">
               <div class="lineup-num">#${String(idx + 1).padStart(2, "0")} ${c.has_alcohol === false ? `<span class="mocktail-badge">Mocktail</span>` : ""}</div>
@@ -628,7 +669,7 @@
         ? `<section style="margin-top:14px;">
             <h2 class="reveal-section-title">Tasting Word Clouds</h2>
             <div class="wordcloud-grid">
-              ${(res.all_cocktails || []).map(c => `
+              ${sortByScore(res.all_cocktails).map(c => `
                 <div class="wc-card">
                   <div style="display:flex; justify-content:space-between; align-items:baseline; gap:8px;">
                     <strong>${escapeHtml(c.name)} ${c.has_alcohol === false ? `<span class="mocktail-badge">Mocktail</span>` : ""}</strong>

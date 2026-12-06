@@ -286,12 +286,25 @@ class Database:
             crown_rows = conn.execute(
                 "SELECT cocktail_id, COUNT(*) AS cnt FROM crowns GROUP BY cocktail_id"
             ).fetchall()
+            score_rows = conn.execute(
+                """
+                SELECT v.cocktail_id, AVG(vs.score) AS avg_score
+                FROM votes v
+                JOIN vote_scores vs ON vs.vote_id = v.id
+                GROUP BY v.cocktail_id
+                """
+            ).fetchall()
 
         notes_map: Dict[int, List[str]] = {}
         for nr in note_rows:
             notes_map.setdefault(nr["cocktail_id"], []).append(nr["notes"])
 
         crowns_map: Dict[int, int] = {cr["cocktail_id"]: int(cr["cnt"]) for cr in crown_rows}
+        avg_map: Dict[int, float] = {
+            sr["cocktail_id"]: round(float(sr["avg_score"]), 2)
+            for sr in score_rows
+            if sr["avg_score"] is not None
+        }
 
         out: List[Dict[str, Any]] = []
         for r in rows:
@@ -299,6 +312,7 @@ class Database:
             item["has_alcohol"] = bool(item.get("has_alcohol", 1))
             item["recent_notes"] = notes_map.get(item["id"], [])[:5]
             item["crown_count"] = crowns_map.get(item["id"], 0)
+            item["overall_average"] = avg_map.get(item["id"])
             out.append(item)
         return out
 
